@@ -184,6 +184,10 @@ export function playAssetSound(type: string, volume: number) {
   }
 }
 
+export function isReminderSoundPlaying() {
+  return _soundLoopId !== null;
+}
+
 export function startReminderSound(type: string, volume: number) {
   stopReminderSound();
   if (type === "none") return;
