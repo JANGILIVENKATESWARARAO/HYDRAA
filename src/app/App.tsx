@@ -15,7 +15,7 @@ import { Num } from "./components/hydraa/primitives";
 import { buildDailyAverageIntervalData, buildDailyData, buildMonthlyData, buildRangedAverageIntervalData, buildRangedDailyData, buildRangedMonthlyData, getAverageConsumptionMinutesForRecords } from "./lib/chartData";
 import { type DateRangePreset, computePresetRange } from "./lib/dateRange";
 import { getAllDrinks } from "./lib/drinks";
-import { downloadBlob, extractParts, formatAgo, todayStr } from "./lib/format";
+import { downloadBlob, extractParts, formatAgo, greetingForHour, todayStr } from "./lib/format";
 import { REMINDER_NOTIFICATION_EVENT, type ReminderNotificationAction, fireNativeNotification, normalizeNotificationQuickDrinkAmount, normalizeNotificationQuickSnoozeMinutes, requestNotificationPermission } from "./lib/notifications";
 import { isInQuietHours, msUntilQuietEnd } from "./lib/quietHours";
 import { startReminderSound, stopReminderSound } from "./lib/sound";
@@ -1202,6 +1202,19 @@ export default function App() {
       <div className="flex-1 flex flex-col min-w-[320px] sm:min-w-0 overflow-hidden">
         {/* topBar */}
         <header className="shrink-0 bg-header-glass backdrop-blur-xl border-b border-border flex h-16 items-center justify-between px-3 sm:px-8 gap-2 sm:gap-3 relative z-10">
+          {/* Greeting + date (desktop) */}
+          <div className="hidden lg:block shrink-0 pr-4 mr-1 border-r border-border">
+            <p className="text-sm font-semibold text-foreground leading-tight">
+              {greetingForHour(new Date().getHours())}
+            </p>
+            <p className="text-xs text-muted-foreground leading-tight mt-0.5">
+              {new Date().toLocaleDateString(undefined, {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+              })}
+            </p>
+          </div>
           {/* Snooze countdown widget */}
           <div className="flex items-center gap-2 min-w-0 flex-1">
             {snoozeTimer ? (
@@ -1372,6 +1385,13 @@ export default function App() {
               lastDrinkAny={lastDrinkAny}
               onRepeatLast={handleRepeatLast}
               onRecord={() => setShowRecord(true)}
+              onQuickAdd={(ml) =>
+                handleManualRecord({
+                  drinkType: "water",
+                  amount: ml,
+                  timestamp: Date.now(),
+                })
+              }
               currentStreak={currentStreak}
               celebrating={celebrating}
               allDrinkKeys={allDrinkKeys}
