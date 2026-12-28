@@ -46,7 +46,8 @@ export function formatMlTick(value: number): string {
   if (!Number.isFinite(value)) return "";
   if (Math.abs(value) >= 1000) {
     const litres = value / 1000;
-    return `${Number.isInteger(litres) ? litres : litres.toFixed(1)} L`;
+    // 2250 -> "2.25 L", 2500 -> "2.5 L", 3000 -> "3 L"
+    return `${Number(litres.toFixed(2))} L`;
   }
   return `${Math.round(value)} ml`;
 }
@@ -56,4 +57,18 @@ export function niceCeil(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 100;
   const step = value <= 500 ? 100 : value <= 2000 ? 250 : 500;
   return Math.ceil(value / step) * step;
+}
+
+/** Friendly greeting for the header. */
+export function greetingForHour(hour: number): string {
+  if (hour < 5) return "Late night";
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+/** "10 min", "1.5 min" — no trailing zeros. */
+export function formatSnoozeMinutes(minutes: number): string {
+  const rounded = Math.round(minutes * 10) / 10;
+  return `${rounded} min`;
 }
