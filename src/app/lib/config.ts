@@ -1,5 +1,5 @@
 // ─── Google Sheets Integration Setup ──────────────────────────────────────────
-export const GOOGLE_SHEET_ID = "1AA1bEa8v-qe6LFiwcc6l6pFsaJH1cfOHCgrTtakNVyA";
+export const GOOGLE_SHEET_ID = "1_jPbHTTKCmEq_KopWPinVKXymWT7npVlfpgxmLi2nss";
 
 /** Apps Script web app. Override with VITE_APPS_SCRIPT_URL in a .env file. */
 export const APPS_SCRIPT_URL: string =
