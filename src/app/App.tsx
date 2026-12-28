@@ -1,2683 +1,30 @@
-import {
-  useState,
-  useEffect,
-  useRef,
-  useCallback,
-  type CSSProperties,
-} from "react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  ReferenceLine,
-  AreaChart,
-  Area,
-  LineChart,
-  Line,
-} from "recharts";
-import {
-  LayoutDashboard,
-  ClipboardList,
-  TrendingUp,
-  Settings,
-  ChevronLeft,
-  ChevronRight,
-  Sun,
-  Moon,
-  Bell,
-  Download,
-  Plus,
-  X,
-  SkipForward,
-  Pause,
-  Play,
-  Volume2,
-  VolumeX,
-  Pencil,
-  Trash2,
-  ChevronDown,
-  Martini,
-  Menu,
-  Droplet,
-  Milk,
-  Coffee,
-  CupSoda,
-  Citrus,
-} from "lucide-react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { Sun, Moon, Bell, Download, Plus, X, Pause, Play, Droplet, RefreshCw, MoreHorizontal } from "lucide-react";
 import { Toaster, toast } from "sonner";
-
-// ─── Google Sheets Integration Setup ──────────────────────────────────────────
-const GOOGLE_SHEET_ID = "1AA1bEa8v-qe6LFiwcc6l6pFsaJH1cfOHCgrTtakNVyA";
-const APPS_SCRIPT_URL =
-  "https://script.google.com/macros/s/AKfycby3WBqRuN_G8VIrwtbWcFIajNgtTpKRLBOgDApI7R73h8_zcOx7_vJ993Qm6cu7fz_w/exec";
-
-// Public CSV export endpoint from Google Sheets
-const GOOGLE_FETCH_URL = `https://docs.google.com/spreadsheets/d/${GOOGLE_SHEET_ID}/gviz/tq?tqx=out:csv`;
-
-interface GoogleSheetStatePayload {
-  state?: unknown;
-  theme?: unknown;
-  data?: {
-    state?: unknown;
-    theme?: unknown;
-  };
-  xml?: string;
-}
-
-function decodeSingleCellCsv(csv: string): string | null {
-  const text = csv.trim();
-  if (!text) return null;
-
-  // If it is not a quoted CSV cell, return raw text.
-  if (!text.startsWith('"')) return text;
-
-  let i = 1;
-  let out = "";
-  while (i < text.length) {
-    const ch = text[i];
-    if (ch === '"') {
-      if (text[i + 1] === '"') {
-        out += '"';
-        i += 2;
-        continue;
-      }
-      return out;
-    }
-    out += ch;
-    i += 1;
-  }
-
-  return out;
-}
-
-// ─── Sound System ────────────────────────────────────────────────────────────
-
-const SOUND_FILE_BY_ID = Object.fromEntries(
-  Object.entries(
-    import.meta.glob("../assets/sounds/*.{mp3,wav,ogg,m4a}", {
-      eager: true,
-      import: "default",
-    }) as Record<string, string>,
-  )
-    .map(([path, src]) => [path.split("/").pop() ?? path, src])
-    .sort(([a], [b]) => a.localeCompare(b)),
-) as Record<string, string>;
-
-function getDefaultSoundChoice() {
-  return Object.keys(SOUND_FILE_BY_ID)[0] ?? "none";
-}
-
-function stripFileExtension(fileName: string) {
-  return fileName.replace(/\.[^/.]+$/, "");
-}
-
-export const SOUND_OPTIONS = [
-  ...Object.keys(SOUND_FILE_BY_ID).map((fileName) => ({
-    id: fileName,
-    label: stripFileExtension(fileName),
-  })),
-  { id: "none", label: "silent" },
-];
-const SOUND_OPTION_IDS = new Set(SOUND_OPTIONS.map((s) => s.id));
-
-let _soundLoopId: ReturnType<typeof setInterval> | null = null;
-
-function _soundRepeatMs() {
-  return 2000;
-}
-
-let _activeSoundAudio: HTMLAudioElement | null = null;
-
-function playAssetSound(type: string, volume: number) {
-  const src = SOUND_FILE_BY_ID[type];
-  if (!src) return;
-
-  try {
-    if (!_activeSoundAudio) {
-      _activeSoundAudio = new Audio(src);
-    } else if (_activeSoundAudio.src !== src) {
-      _activeSoundAudio.src = src;
-    }
-
-    _activeSoundAudio.pause();
-    _activeSoundAudio.currentTime = 0;
-
-    _activeSoundAudio.volume = Math.max(0, Math.min(1, volume));
-
-    void _activeSoundAudio.play();
-  } catch (error) {
-    console.error("Unable to play reminder sound:", error);
-  }
-}
-
-function startReminderSound(type: string, volume: number) {
-  stopReminderSound();
-  if (type === "none") return;
-
-  playAssetSound(type, volume);
-
-  _soundLoopId = setInterval(() => {
-    playAssetSound(type, volume);
-  }, _soundRepeatMs());
-}
-
-function stopReminderSound() {
-  if (_soundLoopId !== null) {
-    clearInterval(_soundLoopId);
-    _soundLoopId = null;
-  }
-
-  if (_activeSoundAudio) {
-    _activeSoundAudio.pause();
-    _activeSoundAudio.currentTime = 0;
-  }
-}
-
-async function requestNotificationPermission(): Promise<boolean> {
-  if (!("Notification" in window)) return false;
-  if (Notification.permission === "granted") return true;
-  if (Notification.permission === "denied") return false;
-  const result = await Notification.requestPermission();
-  return result === "granted";
-}
-
-function getNotificationIconUrl() {
-  return `${window.location.origin}/favicon.ico`;
-}
-
-const DEFAULT_NOTIFICATION_DRINK_AMOUNT = 100;
-const DEFAULT_NOTIFICATION_SNOOZE_MINUTES = 10;
-
-function normalizeNotificationQuickDrinkAmount(value: unknown): number {
-  const n = Math.round(Number(value));
-  if (!Number.isFinite(n) || n <= 0) {
-    return DEFAULT_NOTIFICATION_DRINK_AMOUNT;
-  }
-  return Math.min(n, 2000);
-}
-
-function normalizeNotificationQuickSnoozeMinutes(value: unknown): number {
-  const n = Math.round(Number(value));
-  if (!Number.isFinite(n) || n <= 0) {
-    return DEFAULT_NOTIFICATION_SNOOZE_MINUTES;
-  }
-  return Math.min(n, 240);
-}
-
-type ReminderNotificationAction =
-  | "hydraa-open-reminder"
-  | "hydraa-skip"
-  | `hydraa-drink-${number}`
-  | `hydraa-snooze-${number}`;
-
-const REMINDER_NOTIFICATION_EVENT = "hydraa:notification-action";
-
-function getReminderNotificationActions(
-  drinkAmount: number,
-  snoozeMinutes: number,
-): NotificationAction[] {
-  return [
-    {
-      action: `hydraa-drink-${drinkAmount}`,
-      title: `Drink ${drinkAmount} ml`,
-    },
-    {
-      action: `hydraa-snooze-${snoozeMinutes}`,
-      title: `Snooze ${snoozeMinutes}m`,
-    },
-    { action: "hydraa-skip", title: "Skip" },
-  ];
-}
-
-async function sendOsNotification({
-  title,
-  body,
-  tagPrefix,
-  allowReminderActions = false,
-  reminderActionSettings,
-}: {
-  title: string;
-  body: string;
-  tagPrefix: string;
-  allowReminderActions?: boolean;
-  reminderActionSettings?: {
-    drinkAmount: number;
-    snoozeMinutes: number;
-  };
-}) {
-  if (!("Notification" in window) || Notification.permission !== "granted") {
-    return;
-  }
-
-  const notificationId = `${tagPrefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const icon = getNotificationIconUrl();
-  const drinkAmount = normalizeNotificationQuickDrinkAmount(
-    reminderActionSettings?.drinkAmount,
-  );
-  const snoozeMinutes = normalizeNotificationQuickSnoozeMinutes(
-    reminderActionSettings?.snoozeMinutes,
-  );
-
-  // 1) Preferred path for browsers that support SW notifications.
-  try {
-    if ("serviceWorker" in navigator && window.isSecureContext) {
-      const registration = await navigator.serviceWorker.getRegistration();
-      if (registration?.showNotification) {
-        await registration.showNotification(title, {
-          body,
-          icon,
-          tag: notificationId,
-          requireInteraction: true,
-          renotify: true,
-          data: {
-            kind: "hydraa-reminder",
-            action: "hydraa-open-reminder",
-          },
-          actions: allowReminderActions
-            ? getReminderNotificationActions(drinkAmount, snoozeMinutes)
-            : [],
-        });
-        return;
-      }
-    }
-  } catch {
-    // Fall through to standard Notification API.
-  }
-
-  // 2) Broad fallback for browsers that support window notifications.
-  try {
-    const notification = new Notification(title, {
-      body,
-      icon,
-      tag: notificationId,
-      requireInteraction: true,
-    });
-
-    notification.onclick = () => {
-      window.focus();
-      window.dispatchEvent(
-        new CustomEvent(REMINDER_NOTIFICATION_EVENT, {
-          detail: {
-            action: "hydraa-open-reminder" as ReminderNotificationAction,
-          },
-        }),
-      );
-      notification.close();
-    };
-
-    // Prevent an endless pile-up while still allowing repeated alerts.
-    setTimeout(() => notification.close(), 15000);
-  } catch {
-    // No further fallback available at runtime.
-  }
-}
-
-async function fireNativeNotification(
-  todayWater: number,
-  goal: number,
-  reminderActionSettings: {
-    drinkAmount: number;
-    snoozeMinutes: number;
-  },
-) {
-  const pct = goal > 0 ? Math.round((todayWater / goal) * 100) : 0;
-  const now = new Date();
-  const timeStr = now.toLocaleTimeString([], {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  const title = "Time to drink";
-  const body =
-    todayWater > 0
-      ? `${todayWater} / ${goal} ml today (${pct}%) · ${timeStr}`
-      : `Goal: ${goal} ml · Start hydrating! · ${timeStr}`;
-
-  await sendOsNotification({
-    title,
-    body,
-    tagPrefix: "hydraa-reminder",
-    allowReminderActions: true,
-    reminderActionSettings,
-  });
-}
-
-function playTestSound(type: string, volume: number) {
-  if (type === "none") return;
-  playAssetSound(type, volume);
-}
-
-// ─── Types & Constants ────────────────────────────────────────────────────────
-
-export type DrinkType = string;
-type ThemeMode = "light" | "dark";
-type TabKey = "dashboard" | "history" | "trends" | "settings";
-
-const DRINK_ICON_COMPONENTS = {
-  droplet: Droplet,
-  milk: Milk,
-  caffeine: Coffee,
-  "cup-soda": CupSoda,
-  citrus: Citrus,
-} as const;
-
-type DrinkIconName = keyof typeof DRINK_ICON_COMPONENTS;
-
-type DrinkConfig = {
-  label: string;
-  iconName: DrinkIconName;
-  colorLight: string;
-  colorDark: string;
-};
-
-const DRINKS: Record<string, DrinkConfig> = {
-  water: {
-    label: "Water",
-    iconName: "droplet",
-    colorLight: "#0284c7",
-    colorDark: "#38bdf8",
-  },
-  milk: {
-    label: "Milk",
-    iconName: "milk",
-    colorLight: "#6b7280",
-    colorDark: "#e5e7eb",
-  },
-  caffeine: {
-    label: "Caffeine",
-    iconName: "caffeine",
-    colorLight: "#15803d",
-    colorDark: "#4ade80",
-  },
-  soda: {
-    label: "Soda",
-    iconName: "cup-soda",
-    colorLight: "#b91c1c",
-    colorDark: "#f87171",
-  },
-  juice: {
-    label: "Juice",
-    iconName: "citrus",
-    colorLight: "#b45309",
-    colorDark: "#fb923c",
-  },
-};
-const ML_PRESETS = [50, 100, 150, 200, 300];
-
-// ─── Date Range Filter ────────────────────────────────────────────────────────
-
-type DateRangePreset =
-  | "today"
-  | "yesterday"
-  | "wtd"
-  | "mtd"
-  | "qtd"
-  | "htd"
-  | "ytd"
-  | "all";
-// | "custom";
-
-const DATE_RANGE_PRESETS: { key: DateRangePreset; label: string }[] = [
-  { key: "today", label: "Today" },
-  { key: "yesterday", label: "Yesterday" },
-  { key: "wtd", label: "WTD" },
-  { key: "mtd", label: "MTD" },
-  { key: "qtd", label: "QTD" },
-  { key: "htd", label: "HTD" },
-  { key: "ytd", label: "YTD" },
-  { key: "all", label: "All time" },
-  // { key: "custom", label: "Custom" },
-];
-
-function computePresetRange(
-  preset: DateRangePreset,
-  records: HydrationRecord[],
-): { start: string; end: string } {
-  const now = new Date();
-  const tod = now.toLocaleDateString("en-CA");
-
-  if (preset === "today") return { start: tod, end: tod };
-
-  if (preset === "yesterday") {
-    const d = new Date(now);
-    d.setDate(d.getDate() - 1);
-    const s = d.toLocaleDateString("en-CA");
-    return { start: s, end: s };
-  }
-
-  if (preset === "wtd") {
-    const d = new Date(now);
-    const day = d.getDay();
-    d.setDate(d.getDate() - (day === 0 ? 6 : day - 1)); // back to Monday
-    return { start: d.toLocaleDateString("en-CA"), end: tod };
-  }
-
-  if (preset === "mtd") {
-    const d = new Date(now.getFullYear(), now.getMonth(), 1);
-    return { start: d.toLocaleDateString("en-CA"), end: tod };
-  }
-
-  if (preset === "qtd") {
-    const q = Math.floor(now.getMonth() / 3);
-    const d = new Date(now.getFullYear(), q * 3, 1);
-    return { start: d.toLocaleDateString("en-CA"), end: tod };
-  }
-
-  if (preset === "htd") {
-    const h = now.getMonth() < 6 ? 0 : 6;
-    const d = new Date(now.getFullYear(), h, 1);
-    return { start: d.toLocaleDateString("en-CA"), end: tod };
-  }
-
-  if (preset === "ytd") {
-    const d = new Date(now.getFullYear(), 0, 1);
-    return { start: d.toLocaleDateString("en-CA"), end: tod };
-  }
-
-  if (preset === "all") {
-    const drinks = records.filter((r) => r.type === "drink");
-    if (!drinks.length) return { start: tod, end: tod };
-    const minTs = Math.min(...drinks.map((r) => r.timestamp));
-    return { start: new Date(minTs).toLocaleDateString("en-CA"), end: tod };
-  }
-
-  // custom — caller manages dates
-  return { start: tod, end: tod };
-}
-
-const NAV_ITEMS: { key: TabKey; label: string; icon: any }[] = [
-  { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { key: "history", label: "History", icon: ClipboardList },
-  { key: "trends", label: "Trends", icon: TrendingUp },
-  { key: "settings", label: "Settings", icon: Settings },
-];
-
-// ─── Data types ───────────────────────────────────────────────────────────────
-
-interface HydrationRecord {
-  id: string;
-  date: string;
-  time: string;
-  timestamp: number;
-  amount: number;
-  drinkType: DrinkType;
-  type: "drink" | "snooze" | "skip";
-  source: "manual" | "reminder";
-  snoozeDuration?: number;
-  dailyWaterTotal: number;
-}
-interface DailyGoalRecord {
-  date: string;
-  goal: number;
-}
-
-interface AppState {
-  records: HydrationRecord[];
-  dailyGoal: number;
-  dailyGoals: DailyGoalRecord[];
-  reminderInterval: number;
-  snoozeDurations: number[];
-  reminderEnabled: boolean;
-  soundChoice: string;
-  soundVolume: number;
-  soundEnabled: boolean;
-  notificationQuickDrinkAmount: number;
-  notificationQuickSnoozeMinutes: number;
-}
-
-// ─── Storage ──────────────────────────────────────────────────────────────────
-
-function normalizeSoundChoice(value: unknown): string {
-  return typeof value === "string" && SOUND_OPTION_IDS.has(value)
-    ? value
-    : getDefaultSoundChoice();
-}
-
-function getGoalForDate(state: AppState, date: string): number {
-  return (
-    (state.dailyGoals ?? []).find((g) => g.date === date)?.goal ??
-    state.dailyGoal
-  );
-}
-
-function getDefaultState(): AppState {
-  return {
-    records: [],
-    dailyGoal: 2500,
-    dailyGoals: [],
-    reminderInterval: 30,
-    snoozeDurations: [5, 10, 15, 30],
-    reminderEnabled: true,
-    soundChoice: getDefaultSoundChoice(),
-    soundVolume: 0.7,
-    soundEnabled: true,
-    notificationQuickDrinkAmount: DEFAULT_NOTIFICATION_DRINK_AMOUNT,
-    notificationQuickSnoozeMinutes: DEFAULT_NOTIFICATION_SNOOZE_MINUTES,
-  };
-}
-
-function mergeDefaults(partial: any): AppState {
-  return { ...getDefaultState(), ...(partial ?? {}) };
-}
-
-function iconNameFromLegacyEmoji(value: unknown): DrinkIconName | null {
-  if (typeof value !== "string") return null;
-  const emoji = value.trim();
-  if (emoji === "💧") return "droplet";
-  if (emoji === "☕") return "caffeine";
-  if (emoji === "🍵") return "caffeine";
-  if (emoji === "🥤") return "cup-soda";
-  if (emoji === "🧃") return "citrus";
-  return null;
-}
-
-function normalizeDrinkIconName(value: unknown): DrinkIconName {
-  if (typeof value === "string" && value in DRINK_ICON_COMPONENTS) {
-    return value as DrinkIconName;
-  }
-  return iconNameFromLegacyEmoji(value) ?? "cup-soda";
-}
-
-function normalizeDate(value: unknown): string {
-  if (typeof value !== "string") return "";
-  const trimmed = value.trim();
-  if (!trimmed) return "";
-
-  const parsed = new Date(trimmed);
-  if (!isNaN(parsed.getTime())) {
-    return parsed.toLocaleDateString("en-CA");
-  }
-
-  const fallback = new Date(`1970-01-01T${trimmed}`);
-  if (!isNaN(fallback.getTime())) {
-    return fallback.toLocaleDateString("en-CA");
-  }
-
-  return trimmed;
-}
-
-function normalizeTime(value: unknown): string {
-  if (typeof value !== "string") return "";
-  const trimmed = value.trim();
-  if (!trimmed) return "";
-
-  const parsed = new Date(trimmed);
-  if (!isNaN(parsed.getTime())) {
-    return parsed.toTimeString().slice(0, 8);
-  }
-
-  const fallback = new Date(`1970-01-01T${trimmed}`);
-  if (!isNaN(fallback.getTime())) {
-    return fallback.toTimeString().slice(0, 8);
-  }
-
-  return trimmed;
-}
-
-function ensureUniqueRecordIds(records: HydrationRecord[]): HydrationRecord[] {
-  const seen = new Map<string, number>();
-
-  return records.map((record) => {
-    const baseId = String(record.id || record.timestamp);
-    const count = seen.get(baseId) ?? 0;
-    seen.set(baseId, count + 1);
-
-    const nextId = count === 0 ? baseId : `${baseId}-${count + 1}`;
-    if (nextId === record.id) return record;
-
-    return {
-      ...record,
-      id: nextId,
-    };
-  });
-}
-
-function normalizeSheetState(state: any): AppState {
-  const normalized = mergeDefaults(state);
-  normalized.soundChoice = normalizeSoundChoice(normalized.soundChoice);
-  normalized.soundVolume = Math.max(
-    0,
-    Math.min(1, Number(normalized.soundVolume) || 0.7),
-  );
-  normalized.notificationQuickDrinkAmount =
-    normalizeNotificationQuickDrinkAmount(
-      normalized.notificationQuickDrinkAmount,
-    );
-  normalized.notificationQuickSnoozeMinutes =
-    normalizeNotificationQuickSnoozeMinutes(
-      normalized.notificationQuickSnoozeMinutes,
-    );
-
-  normalized.records = Array.isArray(state?.records)
-    ? ensureUniqueRecordIds(
-        state.records
-          .map((record: any, index: number) => {
-            const date = normalizeDate(record?.date);
-            const time = normalizeTime(record?.time);
-            const timestamp = Number(record?.timestamp) || Date.now() + index;
-
-            return {
-              ...record,
-              id: record?.id ? String(record.id) : String(timestamp),
-              date: date || normalizeDate(new Date(timestamp).toString()),
-              time: time || normalizeTime(new Date(timestamp).toTimeString()),
-              timestamp,
-              amount: Number(record?.amount) || 0,
-              drinkType:
-                typeof record?.drinkType === "string" && record.drinkType
-                  ? record.drinkType.trim()
-                  : "water",
-              type:
-                record?.type === "snooze" || record?.type === "skip"
-                  ? record.type
-                  : "drink",
-              source: record?.source === "reminder" ? "reminder" : "manual",
-              snoozeDuration: Number(record?.snoozeDuration) || undefined,
-              dailyWaterTotal: Number(record?.dailyWaterTotal) || 0,
-            };
-          })
-          .sort((a, b) => b.timestamp - a.timestamp),
-      )
-    : [];
-
-  normalized.dailyGoals = Array.isArray(state?.dailyGoals)
-    ? state.dailyGoals.map((goal: any) => ({
-        date: normalizeDate(goal?.date),
-        goal: Number(goal?.goal) || 0,
-      }))
-    : [];
-
-  return normalized;
-}
-
-function parseTheme(theme: unknown): ThemeMode {
-  return theme === "light" || theme === "dark" ? theme : "dark";
-}
-
-function parseSheetResponseToState(
-  text: string,
-  contentType: string | null,
-): { state: AppState; theme: ThemeMode } | null {
-  const trimmed = text.trim();
-
-  // Public Google Sheet endpoint may return a single quoted CSV cell containing JSON.
-  if (contentType?.includes("text/csv")) {
-    const decoded = decodeSingleCellCsv(trimmed) ?? trimmed;
-    if (decoded !== trimmed) {
-      return parseSheetResponseToState(decoded, null);
-    }
-  }
-
-  if (
-    trimmed.startsWith('"') &&
-    trimmed.endsWith('"') &&
-    !trimmed.includes("\n")
-  ) {
-    const decoded = decodeSingleCellCsv(trimmed);
-    if (decoded !== null && decoded !== trimmed) {
-      return parseSheetResponseToState(decoded, null);
-    }
-  }
-
-  // Apps Script JSON response path
-  if (
-    contentType?.includes("application/json") ||
-    trimmed.startsWith("{") ||
-    trimmed.startsWith("[")
-  ) {
-    try {
-      const payload = JSON.parse(trimmed) as GoogleSheetStatePayload;
-      const maybeState = payload?.state ?? payload?.data?.state;
-      if (maybeState && typeof maybeState === "object") {
-        return {
-          state: normalizeSheetState(maybeState),
-          theme: parseTheme(payload?.theme ?? payload?.data?.theme),
-        };
-      }
-    } catch {
-      // Ignore invalid JSON; no local fallback.
-    }
-  }
-
-  return null;
-}
-
-// ─── Theme hook ───────────────────────────────────────────────────────────────
-
-function useTheme() {
-  const [mode, setMode] = useState<ThemeMode>("dark");
-
-  useEffect(() => {
-    const el = document.documentElement;
-    mode === "dark" ? el.classList.add("dark") : el.classList.remove("dark");
-  }, [mode]);
-
-  return { mode, setMode, isDark: mode === "dark" };
-}
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function todayStr() {
-  return new Date().toLocaleDateString("en-CA");
-}
-function toLocalISO(ts: number) {
-  const d = new Date(ts),
-    p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-function extractParts(ts: number) {
-  const d = new Date(ts);
-  return {
-    date: d.toLocaleDateString("en-CA"),
-    time: d.toTimeString().slice(0, 8),
-  };
-}
-function formatAgo(ms: number) {
-  const m = Math.floor(ms / 60000);
-  if (m < 1) return "just now";
-  if (m < 60) return `${m}m ago`;
-  const h = Math.floor(m / 60),
-    rm = m % 60;
-  return rm ? `${h}h ${rm}m` : `${h}h ago`;
-}
-
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-// ─── Chart helpers ────────────────────────────────────────────────────────────
-
-function buildDailyData(
-  records: HydrationRecord[],
-  drinkKeys: string[],
-  days = 7,
-) {
-  const result: Record<string, any>[] = [];
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const date = d.toLocaleDateString("en-CA");
-    const label = d.toLocaleDateString("en-US", { weekday: "short" });
-    const entry: Record<string, any> = { date, label };
-    drinkKeys.forEach((dt) => (entry[dt] = 0));
-    result.push(entry);
-  }
-  const byDate = Object.fromEntries(result.map((r) => [r.date, r]));
-  records
-    .filter((r) => r.type === "drink" && byDate[r.date])
-    .forEach((r) => {
-      if (typeof byDate[r.date][r.drinkType] !== "number") return;
-      byDate[r.date][r.drinkType] += r.amount;
-    });
-  return result;
-}
-
-function buildMonthlyData(
-  records: HydrationRecord[],
-  drinkKeys: string[],
-  months = 6,
-) {
-  const result: Record<string, any>[] = [];
-  for (let i = months - 1; i >= 0; i--) {
-    const d = new Date();
-    d.setMonth(d.getMonth() - i);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const label = d.toLocaleDateString("en-US", {
-      month: "short",
-      year: "2-digit",
-    });
-    const entry: Record<string, any> = { key, label };
-    drinkKeys.forEach((dt) => (entry[dt] = 0));
-    result.push(entry);
-  }
-  const byMonth = Object.fromEntries(result.map((r) => [r.key, r]));
-  records
-    .filter((r) => r.type === "drink")
-    .forEach((r) => {
-      const k = r.date.slice(0, 7);
-      if (!byMonth[k] || typeof byMonth[k][r.drinkType] !== "number") return;
-      byMonth[k][r.drinkType] += r.amount;
-    });
-  return result;
-}
-
-function getAverageConsumptionMinutesForRecords(records: HydrationRecord[]) {
-  const drinks = records
-    .filter((r) => r.type === "drink")
-    .sort((a, b) => {
-      const aTime = new Date(`${a.date}T${a.time}`).getTime();
-      const bTime = new Date(`${b.date}T${b.time}`).getTime();
-      return aTime - bTime;
-    });
-
-  if (drinks.length < 2) {
-    return null;
-  }
-
-  let totalMinutes = 0;
-  for (let i = 1; i < drinks.length; i++) {
-    const previous = new Date(
-      `${drinks[i - 1].date}T${drinks[i - 1].time}`,
-    ).getTime();
-    const current = new Date(`${drinks[i].date}T${drinks[i].time}`).getTime();
-    totalMinutes += (current - previous) / 60000;
-  }
-
-  return Math.round(totalMinutes / (drinks.length - 1));
-}
-
-function formatMinutesAsDuration(minutes: number | null) {
-  if (minutes === null || !Number.isFinite(minutes)) return "--";
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
-  if (h <= 0) return `${m}m`;
-  return `${h}h ${m}m`;
-}
-
-function buildDailyAverageIntervalData(records: HydrationRecord[], days = 7) {
-  const result: Array<{
-    date: string;
-    label: string;
-    avgMinutes: number | null;
-    drinksCount: number;
-  }> = [];
-
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const date = d.toLocaleDateString("en-CA");
-    const dayRecords = records.filter(
-      (r) => r.type === "drink" && r.date === date,
-    );
-
-    result.push({
-      date,
-      label: d.toLocaleDateString("en-US", { weekday: "short" }),
-      avgMinutes: getAverageConsumptionMinutesForRecords(dayRecords),
-      drinksCount: dayRecords.length,
-    });
-  }
-
-  return result;
-}
-
-function buildRangedDailyData(
-  records: HydrationRecord[],
-  drinkKeys: string[],
-  start: string,
-  end: string,
-) {
-  const result: Record<string, any>[] = [];
-  const cur = new Date(start + "T12:00:00");
-  const last = new Date(end + "T12:00:00");
-  const spanDays = Math.round(
-    (last.getTime() - cur.getTime()) / (1000 * 60 * 60 * 24),
-  );
-  // label format: weekday for ≤14 days, "MMM d" for larger spans
-  const useLongLabel = spanDays > 14;
-
-  while (cur <= last) {
-    const date = cur.toLocaleDateString("en-CA");
-    const label = useLongLabel
-      ? cur.toLocaleDateString("en-US", { month: "short", day: "numeric" })
-      : cur.toLocaleDateString("en-US", { weekday: "short" });
-    const entry: Record<string, any> = { date, label };
-    drinkKeys.forEach((dt) => (entry[dt] = 0));
-    result.push(entry);
-    cur.setDate(cur.getDate() + 1);
-  }
-
-  const byDate = Object.fromEntries(result.map((r) => [r.date, r]));
-  records
-    .filter((r) => r.type === "drink" && byDate[r.date])
-    .forEach((r) => {
-      if (typeof byDate[r.date][r.drinkType] !== "number") return;
-      byDate[r.date][r.drinkType] += r.amount;
-    });
-
-  return result;
-}
-
-function buildRangedMonthlyData(
-  records: HydrationRecord[],
-  drinkKeys: string[],
-  start: string,
-  end: string,
-) {
-  const result: Record<string, any>[] = [];
-  const s = new Date(start + "T12:00:00");
-  const e = new Date(end + "T12:00:00");
-  let year = s.getFullYear();
-  let month = s.getMonth();
-
-  while (
-    year < e.getFullYear() ||
-    (year === e.getFullYear() && month <= e.getMonth())
-  ) {
-    const key = `${year}-${String(month + 1).padStart(2, "0")}`;
-    const label = new Date(year, month, 1).toLocaleDateString("en-US", {
-      month: "short",
-      year: "2-digit",
-    });
-    const entry: Record<string, any> = { key, label };
-    drinkKeys.forEach((dt) => (entry[dt] = 0));
-    result.push(entry);
-    month++;
-    if (month > 11) {
-      month = 0;
-      year++;
-    }
-  }
-
-  const byMonth = Object.fromEntries(result.map((r) => [r.key, r]));
-  records
-    .filter((r) => r.type === "drink")
-    .forEach((r) => {
-      const k = r.date.slice(0, 7);
-      if (!byMonth[k] || typeof byMonth[k][r.drinkType] !== "number") return;
-      byMonth[k][r.drinkType] += r.amount;
-    });
-
-  return result;
-}
-
-function buildRangedAverageIntervalData(
-  records: HydrationRecord[],
-  start: string,
-  end: string,
-) {
-  const result: Array<{
-    date: string;
-    label: string;
-    avgMinutes: number | null;
-    drinksCount: number;
-  }> = [];
-
-  const cur = new Date(start + "T12:00:00");
-  const last = new Date(end + "T12:00:00");
-  const spanDays = Math.round(
-    (last.getTime() - cur.getTime()) / (1000 * 60 * 60 * 24),
-  );
-  const useLongLabel = spanDays > 14;
-
-  while (cur <= last) {
-    const date = cur.toLocaleDateString("en-CA");
-    const label = useLongLabel
-      ? cur.toLocaleDateString("en-US", { month: "short", day: "numeric" })
-      : cur.toLocaleDateString("en-US", { weekday: "short" });
-    const dayRecords = records.filter(
-      (r) => r.type === "drink" && r.date === date,
-    );
-    result.push({
-      date,
-      label,
-      avgMinutes: getAverageConsumptionMinutesForRecords(dayRecords),
-      drinksCount: dayRecords.length,
-    });
-    cur.setDate(cur.getDate() + 1);
-  }
-
-  return result;
-}
-
-// ─── Shared primitives ────────────────────────────────────────────────────────
-
-function Num({
-  children,
-  className = "",
-  style,
-}: {
-  children: React.ReactNode;
-  className?: string;
-  style?: CSSProperties;
-}) {
-  return (
-    <span className={`tabular-nums ${className}`} style={style}>
-      {children}
-    </span>
-  );
-}
-
-function DrinkTypeIcon({
-  iconName,
-  className,
-  style,
-}: {
-  iconName: DrinkIconName;
-  className?: string;
-  style?: CSSProperties;
-}) {
-  const Icon = DRINK_ICON_COMPONENTS[normalizeDrinkIconName(iconName)];
-  return <Icon className={className} style={style} />;
-}
-
-function SectionCard({
-  title,
-  subtitle,
-  children,
-}: {
-  title: string;
-  subtitle?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="bg-card border border-border rounded-xl overflow-hidden">
-      {(title || subtitle) && (
-        <div className="px-5 py-4 border-b border-border">
-          <p className="font-semibold text-foreground text-sm">{title}</p>
-          {subtitle && (
-            <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>
-          )}
-        </div>
-      )}
-      <div className="p-5">{children}</div>
-    </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  sub,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-}) {
-  return (
-    <div className="bg-card border border-border rounded-xl p-4">
-      <p className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wider">
-        {label}
-      </p>
-      <Num className="text-2xl font-bold text-foreground block leading-none">
-        {value}
-      </Num>
-      {sub && <p className="text-xs text-muted-foreground mt-1.5">{sub}</p>}
-    </div>
-  );
-}
-
-function DrinkDot({
-  type,
-  isDark,
-  drinks,
-}: {
-  type: DrinkType;
-  isDark: boolean;
-  drinks: Record<string, DrinkConfig>;
-}) {
-  const cfg = drinks[type] ?? DRINKS.water;
-  return (
-    <span
-      className="inline-block w-2.5 h-2.5 rounded-full shrink-0"
-      style={{
-        background: isDark ? cfg.colorDark : cfg.colorLight,
-      }}
-    />
-  );
-}
-
-// ─── Chart tooltip ────────────────────────────────────────────────────────────
-
-function ChartTooltip({ active, payload, label, isDark, drinks }: any) {
-  if (!active || !payload?.length) return null;
-  const total = payload.reduce((s: number, p: any) => s + (p.value || 0), 0);
-  return (
-    <div className="rounded-lg border border-border bg-card shadow-lg px-3 py-2.5 text-xs min-w-[140px]">
-      <p className="font-semibold text-foreground mb-2">{label}</p>
-      {payload
-        .filter((p: any) => p.value > 0)
-        .map((p: any) => (
-          <div
-            key={p.dataKey}
-            className="flex items-center justify-between gap-3 mb-1"
-          >
-            <span className="flex items-center gap-1.5 text-muted-foreground">
-              {(() => {
-                const drinkType = p.dataKey as DrinkType;
-                const markerColor = drinks[drinkType]
-                  ? isDark
-                    ? drinks[drinkType].colorDark
-                    : drinks[drinkType].colorLight
-                  : p.stroke || p.fill;
-                return (
-                  <span
-                    className="w-2 h-2 rounded-full"
-                    style={{ background: markerColor }}
-                  />
-                );
-              })()}
-              {drinks[p.dataKey as DrinkType]?.label ?? p.dataKey}
-            </span>
-            <Num className="text-foreground font-medium">{p.value}ml</Num>
-          </div>
-        ))}
-      {total > 0 && payload.filter((p: any) => p.value > 0).length > 1 && (
-        <div className="flex justify-between border-t border-border mt-1.5 pt-1.5">
-          <span className="text-muted-foreground">Total</span>
-          <Num className="text-foreground font-semibold">{total}ml</Num>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ── Stacked Area Chart — Dashboard 7-day view
-function DrinkAreaChart({
-  data,
-  drinkKeys,
-  drinks,
-  isDark,
-  height = 210,
-  goalLine,
-}: {
-  data: Record<string, any>[];
-  drinkKeys: string[];
-  drinks: Record<string, DrinkConfig>;
-  isDark: boolean;
-  height?: number;
-  goalLine?: number;
-}) {
-  const tickColor = isDark ? "#5F5F5F" : "#7C7C7C";
-  const gridColor = isDark ? "#FFFFFF0D" : "#0000000D";
-  const hoverFill = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)";
-  const activeDrinks = drinkKeys.filter((dt) => data.some((d) => d[dt] > 0));
-  return (
-    <ResponsiveContainer width="100%" height={height}>
-      <AreaChart
-        data={data}
-        margin={{ top: 8, right: 4, bottom: 0, left: -16 }}
-      >
-        <defs key="chart-defs">
-          {drinkKeys.map((dt) => {
-            const color = isDark ? drinks[dt].colorDark : drinks[dt].colorLight;
-            return (
-              <linearGradient
-                key={`grad-def-${dt}`}
-                id={`grad-${dt}`}
-                x1="0"
-                y1="0"
-                x2="0"
-                y2="1"
-              >
-                <stop offset="0%" stopColor={color} stopOpacity={0.55} />
-                <stop offset="100%" stopColor={color} stopOpacity={0.04} />
-              </linearGradient>
-            );
-          })}
-        </defs>
-        <CartesianGrid
-          strokeDasharray="3 3"
-          stroke={gridColor}
-          vertical={false}
-        />
-        <XAxis
-          dataKey="label"
-          tick={{
-            fill: tickColor,
-            fontSize: 11,
-            fontFamily: "Inter, sans-serif",
-          }}
-          axisLine={false}
-          tickLine={false}
-        />
-        <YAxis
-          tick={{
-            fill: tickColor,
-            fontSize: 11,
-            fontFamily: "Inter, sans-serif",
-          }}
-          axisLine={false}
-          tickLine={false}
-          unit="ml"
-          width={52}
-          domain={[0, (dataMax: number) => Math.ceil(dataMax * 1.15) || 100]}
-        />
-        <Tooltip
-          content={<ChartTooltip isDark={isDark} drinks={drinks} />}
-          cursor={{ fill: hoverFill }}
-        />
-        {goalLine && (
-          <ReferenceLine
-            y={goalLine}
-            stroke={isDark ? "#38bdf8" : "#0284c7"}
-            strokeDasharray="4 3"
-            strokeWidth={1.5}
-            ifOverflow="visible"
-          />
-        )}
-        {drinkKeys.map((dt) => {
-          const color = isDark ? drinks[dt].colorDark : drinks[dt].colorLight;
-          const isActive = activeDrinks.includes(dt);
-          return (
-            <Area
-              key={`area-${dt}`}
-              type="monotone"
-              dataKey={dt}
-              stackId="a"
-              stroke={color}
-              strokeWidth={isActive ? 1.5 : 0}
-              fill={`url(#grad-${dt})`}
-            />
-          );
-        })}
-      </AreaChart>
-    </ResponsiveContainer>
-  );
-}
-
-// ── Multi-line + independent fill area — Dashboard 7-day view
-function DrinkOverlayAreaChart({
-  data,
-  drinkKeys,
-  drinks,
-  isDark,
-  height = 210,
-  goalLine,
-}: {
-  data: Record<string, any>[];
-  drinkKeys: string[];
-  drinks: Record<string, DrinkConfig>;
-  isDark: boolean;
-  height?: number;
-  goalLine?: number;
-}) {
-  const tickColor = isDark ? "#5F5F5F" : "#7C7C7C";
-  const gridColor = isDark ? "#FFFFFF0D" : "#0000000D";
-  const hoverFill = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)";
-  const activeDrinks = drinkKeys.filter((dt) => data.some((d) => d[dt] > 0));
-  return (
-    <ResponsiveContainer width="100%" height={height}>
-      <AreaChart
-        data={data}
-        margin={{ top: 8, right: 4, bottom: 0, left: -16 }}
-      >
-        <defs>
-          {activeDrinks.map((dt) => {
-            const color = isDark ? drinks[dt].colorDark : drinks[dt].colorLight;
-            return (
-              <linearGradient
-                key={`overlay-grad-${dt}`}
-                id={`overlay-grad-${dt}`}
-                x1="0" y1="0" x2="0" y2="1"
-              >
-                <stop offset="0%" stopColor={color} stopOpacity={0.35} />
-                <stop offset="100%" stopColor={color} stopOpacity={0.03} />
-              </linearGradient>
-            );
-          })}
-        </defs>
-        <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-        <XAxis
-          dataKey="label"
-          tick={{ fill: tickColor, fontSize: 11, fontFamily: "Inter, sans-serif" }}
-          axisLine={false}
-          tickLine={false}
-        />
-        <YAxis
-          tick={{ fill: tickColor, fontSize: 11, fontFamily: "Inter, sans-serif" }}
-          axisLine={false}
-          tickLine={false}
-          unit="ml"
-          width={52}
-          domain={[0, (dataMax: number) => Math.ceil(dataMax * 1.15) || 100]}
-        />
-        <Tooltip
-          content={<ChartTooltip isDark={isDark} drinks={drinks} />}
-          cursor={{ fill: hoverFill }}
-        />
-        {goalLine && (
-          <ReferenceLine
-            y={goalLine}
-            stroke={isDark ? "#38bdf8" : "#0284c7"}
-            strokeDasharray="4 3"
-            strokeWidth={1.5}
-            ifOverflow="visible"
-          />
-        )}
-        {/* no stackId — each area fills independently from zero */}
-        {activeDrinks.map((dt) => {
-          const color = isDark ? drinks[dt].colorDark : drinks[dt].colorLight;
-          return (
-            <Area
-              key={`overlay-${dt}`}
-              type="monotone"
-              dataKey={dt}
-              stroke={color}
-              strokeWidth={2}
-              fill={`url(#overlay-grad-${dt})`}
-              dot={false}
-              activeDot={{ r: 4, strokeWidth: 0, fill: color }}
-            />
-          );
-        })}
-      </AreaChart>
-    </ResponsiveContainer>
-  );
-}
-
-// ── Grouped Bar Chart — Trends 7-day view
-function DrinkGroupedBarChart({
-  data,
-  drinkKeys,
-  drinks,
-  isDark,
-  height = 220,
-  goalLine,
-}: {
-  data: Record<string, any>[];
-  drinkKeys: string[];
-  drinks: Record<string, DrinkConfig>;
-  isDark: boolean;
-  height?: number;
-  goalLine?: number;
-}) {
-  const tickColor = isDark ? "#5F5F5F" : "#7C7C7C";
-  const gridColor = isDark ? "#FFFFFF0D" : "#0000000D";
-  const hoverFill = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)";
-  const activeDrinks = drinkKeys.filter((dt) => data.some((d) => d[dt] > 0));
-  return (
-    <ResponsiveContainer width="100%" height={height}>
-      <BarChart
-        data={data}
-        margin={{ top: 8, right: 4, bottom: 0, left: -16 }}
-        barCategoryGap="30%"
-        barGap={2}
-      >
-        <CartesianGrid
-          strokeDasharray="3 3"
-          stroke={gridColor}
-          vertical={false}
-        />
-        <XAxis
-          dataKey="label"
-          tick={{
-            fill: tickColor,
-            fontSize: 11,
-            fontFamily: "Inter, sans-serif",
-          }}
-          axisLine={false}
-          tickLine={false}
-        />
-        <YAxis
-          tick={{
-            fill: tickColor,
-            fontSize: 11,
-            fontFamily: "Inter, sans-serif",
-          }}
-          axisLine={false}
-          tickLine={false}
-          unit="ml"
-          width={52}
-          domain={[0, (dataMax: number) => Math.ceil(dataMax * 1.15) || 100]}
-        />
-        <Tooltip
-          content={<ChartTooltip isDark={isDark} drinks={drinks} />}
-          cursor={{
-            fill: hoverFill,
-          }}
-        />
-        {goalLine && (
-          <ReferenceLine
-            y={goalLine}
-            stroke={isDark ? "#38bdf8" : "#0284c7"}
-            strokeDasharray="4 3"
-            strokeWidth={1.5}
-            ifOverflow="visible"
-          />
-        )}
-        {activeDrinks.map((dt) => (
-          <Bar
-            key={`bar-${dt}`}
-            dataKey={dt}
-            fill={isDark ? drinks[dt].colorDark : drinks[dt].colorLight}
-            radius={[3, 3, 0, 0]}
-            maxBarSize={18}
-          />
-        ))}
-      </BarChart>
-    </ResponsiveContainer>
-  );
-}
-
-// ── Multi-Line Chart — Trends 6-month view
-function DrinkLineChart({
-  data,
-  drinkKeys,
-  drinks,
-  isDark,
-  height = 220,
-}: {
-  data: Record<string, any>[];
-  drinkKeys: string[];
-  drinks: Record<string, DrinkConfig>;
-  isDark: boolean;
-  height?: number;
-}) {
-  const tickColor = isDark ? "#5F5F5F" : "#7C7C7C";
-  const gridColor = isDark ? "#FFFFFF0D" : "#0000000D";
-  const activeDrinks = drinkKeys.filter((dt) => data.some((d) => d[dt] > 0));
-  return (
-    <ResponsiveContainer width="100%" height={height}>
-      <LineChart
-        data={data}
-        margin={{ top: 8, right: 16, bottom: 0, left: -16 }}
-      >
-        <CartesianGrid
-          strokeDasharray="3 3"
-          stroke={gridColor}
-          vertical={false}
-        />
-        <XAxis
-          dataKey="label"
-          tick={{
-            fill: tickColor,
-            fontSize: 11,
-            fontFamily: "Inter, sans-serif",
-          }}
-          axisLine={false}
-          tickLine={false}
-        />
-        <YAxis
-          tick={{
-            fill: tickColor,
-            fontSize: 11,
-            fontFamily: "Inter, sans-serif",
-          }}
-          axisLine={false}
-          tickLine={false}
-          unit="ml"
-          width={52}
-        />
-        <Tooltip content={<ChartTooltip isDark={isDark} drinks={drinks} />} />
-        {activeDrinks.map((dt) => {
-          const color = isDark ? drinks[dt].colorDark : drinks[dt].colorLight;
-          return (
-            <Line
-              key={`line-${dt}`}
-              type="monotone"
-              dataKey={dt}
-              stroke={color}
-              strokeWidth={2}
-              dot={{ fill: color, r: 3, strokeWidth: 0 }}
-              activeDot={{ r: 5, strokeWidth: 0 }}
-            />
-          );
-        })}
-      </LineChart>
-    </ResponsiveContainer>
-  );
-}
-
-function DrinkLegend({
-  data,
-  drinkKeys,
-  drinks,
-  isDark,
-}: {
-  data: Record<string, any>[];
-  drinkKeys: string[];
-  drinks: Record<string, DrinkConfig>;
-  isDark: boolean;
-}) {
-  const active = drinkKeys.filter((dt) => data.some((d) => d[dt] > 0));
-  if (!active.length) return null;
-  return (
-    <div className="flex flex-wrap gap-3">
-      {active.map((dt) => (
-        <div
-          key={dt}
-          className="flex items-center gap-1.5 text-xs text-muted-foreground"
-        >
-          <span
-            className="w-2.5 h-2.5 rounded-full"
-            style={{
-              background: isDark ? drinks[dt].colorDark : drinks[dt].colorLight,
-            }}
-          />
-          {drinks[dt].label}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function AvgIntervalTooltip({ active, payload, label }: any) {
-  if (!active || !payload?.length) return null;
-  const value = payload[0]?.value as number | null;
-  const count = payload[0]?.payload?.drinksCount as number;
-
-  return (
-    <div className="rounded-lg border border-border bg-card shadow-lg px-3 py-2.5 text-xs min-w-[160px]">
-      <p className="font-semibold text-foreground mb-1.5">{label}</p>
-      <div className="flex items-center justify-between gap-3 mb-1">
-        <span className="text-muted-foreground">Avg interval</span>
-        <Num className="text-foreground font-semibold">
-          {formatMinutesAsDuration(value)}
-        </Num>
-      </div>
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-muted-foreground">Drink entries</span>
-        <Num className="text-foreground">{count ?? 0}</Num>
-      </div>
-    </div>
-  );
-}
-
-function AvgConsumptionIntervalChart({
-  data,
-  isDark,
-  height = 220,
-}: {
-  data: Array<{
-    date: string;
-    label: string;
-    avgMinutes: number | null;
-    drinksCount: number;
-  }>;
-  isDark: boolean;
-  height?: number;
-}) {
-  const tickColor = isDark ? "#5F5F5F" : "#7C7C7C";
-  const gridColor = isDark ? "#FFFFFF0D" : "#0000000D";
-  const lineColor = isDark ? "#38bdf8" : "#0284c7";
-
-  return (
-    <ResponsiveContainer width="100%" height={height}>
-      <LineChart
-        data={data}
-        margin={{ top: 8, right: 16, bottom: 0, left: -16 }}
-      >
-        <CartesianGrid
-          strokeDasharray="3 3"
-          stroke={gridColor}
-          vertical={false}
-        />
-        <XAxis
-          dataKey="label"
-          tick={{
-            fill: tickColor,
-            fontSize: 11,
-            fontFamily: "Inter, sans-serif",
-          }}
-          axisLine={false}
-          tickLine={false}
-        />
-        <YAxis
-          tick={{
-            fill: tickColor,
-            fontSize: 11,
-            fontFamily: "Inter, sans-serif",
-          }}
-          axisLine={false}
-          tickLine={false}
-          width={52}
-          unit="m"
-        />
-        <Tooltip content={<AvgIntervalTooltip />} />
-        <Line
-          type="monotone"
-          dataKey="avgMinutes"
-          stroke={lineColor}
-          strokeWidth={2.25}
-          connectNulls={false}
-          dot={{ fill: lineColor, r: 3, strokeWidth: 0 }}
-          activeDot={{ r: 5, strokeWidth: 0 }}
-        />
-      </LineChart>
-    </ResponsiveContainer>
-  );
-}
-
-// ─── Date Range Filter ────────────────────────────────────────────────────────
-
-function DateRangeFilter({
-  preset,
-  start,
-  end,
-  onPresetChange,
-  onStartChange,
-  onEndChange,
-}: {
-  preset: DateRangePreset;
-  start: string;
-  end: string;
-  onPresetChange: (p: DateRangePreset) => void;
-  onStartChange: (v: string) => void;
-  onEndChange: (v: string) => void;
-}) {
-  return (
-    <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-wrap">
-      <div className="flex items-center gap-1 flex-wrap">
-        {DATE_RANGE_PRESETS.map((p) => (
-          <button
-            key={p.key}
-            onClick={() => onPresetChange(p.key)}
-            className={[
-              "px-2.5 py-1 rounded-md text-xs font-medium transition-colors",
-              preset === p.key
-                ? "bg-primary text-primary-foreground"
-                : "bg-muted text-muted-foreground hover:text-foreground hover:bg-muted/80",
-            ].join(" ")}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
-      <div className="flex items-center gap-1.5 text-xs">
-        <input
-          type="date"
-          value={start}
-          max={end}
-          onChange={(e) => onStartChange(e.target.value)}
-          className="bg-muted border border-border rounded-lg px-2 py-1 text-xs text-foreground focus:outline-none focus:border-primary transition-colors"
-        />
-        <span className="text-muted-foreground">–</span>
-        <input
-          type="date"
-          value={end}
-          min={start}
-          onChange={(e) => onEndChange(e.target.value)}
-          className="bg-muted border border-border rounded-lg px-2 py-1 text-xs text-foreground focus:outline-none focus:border-primary transition-colors"
-        />
-      </div>
-    </div>
-  );
-}
-
-// ─── Record Drink Modal ───────────────────────────────────────────────────────
-
-function RecordDrinkModal({
-  onSave,
-  onClose,
-  drinks,
-  drinkKeys,
-  initialValues,
-}: {
-  onSave: (r: {
-    drinkType: DrinkType;
-    amount: number;
-    timestamp: number;
-  }) => void;
-  onClose: () => void;
-  drinks: Record<string, DrinkConfig>;
-  drinkKeys: string[];
-  initialValues?: { drinkType: DrinkType; amount: number; timestamp: number };
-}) {
-  const isEditing = !!initialValues;
-  const [drinkType, setDrinkType] = useState<DrinkType>(
-    initialValues?.drinkType && drinks[initialValues.drinkType]
-      ? initialValues.drinkType
-      : "water",
-  );
-  const [preset, setPreset] = useState<number | null>(
-    initialValues?.amount !== undefined &&
-      ML_PRESETS.includes(initialValues.amount)
-      ? initialValues.amount
-      : null,
-  );
-  const [custom, setCustom] = useState(
-    initialValues?.amount !== undefined &&
-      !ML_PRESETS.includes(initialValues.amount)
-      ? String(initialValues.amount)
-      : "",
-  );
-  const [datetime, setDatetime] = useState(
-    toLocalISO(initialValues?.timestamp ?? Date.now()),
-  );
-
-  const amount = preset ?? (custom ? parseInt(custom, 10) : null);
-  const valid = amount && !isNaN(amount) && amount > 0;
-  const d = drinks[drinkType] ?? DRINKS.water;
-
-  function handleSave() {
-    if (!valid) return;
-    onSave({
-      drinkType,
-      amount: amount!,
-      timestamp: new Date(datetime).getTime(),
-    });
-    onClose();
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-foreground/20 backdrop-blur-sm" />
-      <div className="relative w-full max-w-md bg-card border border-border rounded-xl shadow-2xl overflow-hidden z-10">
-        {/* header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border">
-          <h2 className="font-semibold text-foreground text-sm">
-            {isEditing ? "Edit Drink Record" : "Record a Drink"}
-          </h2>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-muted transition-colors"
-          >
-            <X className="w-4 h-4 text-muted-foreground" />
-          </button>
-        </div>
-
-        <div className="p-5 space-y-5">
-          {/* drink type */}
-          <div>
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2.5">
-              Drink Type
-            </p>
-            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
-              {drinkKeys.map((dt) => {
-                const selected = drinkType === dt;
-                const drink = drinks[dt] ?? DRINKS.water;
-                return (
-                  <button
-                    key={dt}
-                    onClick={() => setDrinkType(dt)}
-                    className="flex flex-col items-center gap-1.5 py-3 rounded-lg border-2 transition-all"
-                    style={{
-                      borderColor: selected
-                        ? drink.colorLight
-                        : "var(--border)",
-                      background: selected
-                        ? drink.colorLight + "15"
-                        : "transparent",
-                    }}
-                  >
-                    <DrinkTypeIcon
-                      iconName={drink.iconName}
-                      className="w-5 h-5"
-                      style={{
-                        color: selected
-                          ? drink.colorLight
-                          : "var(--muted-foreground)",
-                      }}
-                    />
-                    <span
-                      className="text-xs font-medium"
-                      style={{
-                        color: selected
-                          ? drink.colorLight
-                          : "var(--muted-foreground)",
-                      }}
-                    >
-                      {drink.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* amount */}
-          <div>
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2.5">
-              Amount
-            </p>
-            <div className="grid grid-cols-5 gap-2 mb-2.5">
-              {ML_PRESETS.map((ml) => {
-                const selected = preset === ml;
-                return (
-                  <button
-                    key={ml}
-                    onClick={() => {
-                      setPreset(ml);
-                      setCustom("");
-                    }}
-                    className="flex flex-col items-center py-3 rounded-lg border-2 transition-all"
-                    style={{
-                      borderColor: selected ? d.colorLight : "var(--border)",
-                      background: selected
-                        ? d.colorLight + "15"
-                        : "transparent",
-                    }}
-                  >
-                    <Num
-                      className="font-semibold text-sm leading-none"
-                      style={{
-                        color: selected ? d.colorLight : "var(--foreground)",
-                      }}
-                    >
-                      {ml}
-                    </Num>
-                    <span
-                      className="text-xs mt-0.5"
-                      style={{
-                        color: selected
-                          ? d.colorLight
-                          : "var(--muted-foreground)",
-                      }}
-                    >
-                      ml
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                placeholder="Custom amount"
-                value={custom}
-                onChange={(e) => {
-                  setCustom(e.target.value);
-                  setPreset(null);
-                }}
-                className="flex-1 bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary transition-colors"
-                style={{ fontFamily: "Inter, sans-serif" }}
-              />
-              <span className="text-sm text-muted-foreground shrink-0">ml</span>
-            </div>
-          </div>
-
-          {/* date & time */}
-          <div>
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2.5">
-              Date & Time
-            </p>
-            <input
-              type="datetime-local"
-              value={datetime}
-              onChange={(e) => setDatetime(e.target.value)}
-              className="w-full bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary transition-colors"
-              style={{ fontFamily: "Inter, sans-serif" }}
-            />
-            <p className="text-xs text-muted-foreground mt-1.5">
-              You can backdate this entry
-            </p>
-          </div>
-
-          {/* save */}
-          <button
-            onClick={handleSave}
-            disabled={!valid}
-            className="w-full py-2.5 rounded-lg text-sm font-semibold text-white transition-all hover:opacity-90 disabled:opacity-35 disabled:cursor-not-allowed"
-            style={{ background: d.colorLight }}
-          >
-            {valid
-              ? isEditing
-                ? `Save Changes · ${amount} ml · ${d.label}`
-                : `Record ${amount} ml · ${d.label}`
-              : "Select an amount to continue"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Reminder Modal ───────────────────────────────────────────────────────────
-
-function ReminderModal({
-  onDrink,
-  onSnooze,
-  onSkip,
-  snoozeDurations,
-  todayWater,
-  dailyGoal,
-}: {
-  onDrink: (ml: number) => void;
-  onSnooze: (min: number) => void;
-  onSkip: () => void;
-  snoozeDurations: number[];
-  todayWater: number;
-  dailyGoal: number;
-}) {
-  const pct = Math.min((todayWater / dailyGoal) * 100, 100);
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-foreground/25 backdrop-blur-sm" />
-      <div className="relative w-full max-w-sm bg-card border border-border rounded-xl shadow-2xl overflow-hidden z-10">
-        {/* progress strip */}
-        <div className="h-1 bg-muted overflow-hidden">
-          <div
-            className="h-full bg-primary transition-all duration-500"
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-
-        <div className="px-5 pt-5 pb-4">
-          {/* heading + progress label */}
-          <div className="flex items-center justify-between mb-1">
-            <p className="font-semibold text-foreground text-sm">
-              Time to drink water
-            </p>
-            <Num className="text-xs text-muted-foreground">
-              {Math.round(pct)}%
-            </Num>
-          </div>
-          <Num className="text-xs text-muted-foreground block mb-5">
-            {todayWater} / {dailyGoal} ml today
-          </Num>
-
-          {/* ── Drink Now ── */}
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-            Drink Now
-          </p>
-          <div className="grid grid-cols-5 gap-1.5 mb-5">
-            {ML_PRESETS.map((ml) => (
-              <button
-                key={ml}
-                onClick={() => onDrink(ml)}
-                className="flex flex-col items-center py-3 rounded-lg border border-border hover:border-primary hover:bg-muted transition-all group"
-              >
-                <Num className="font-semibold text-sm text-foreground group-hover:text-primary leading-none">
-                  {ml}
-                </Num>
-                <span className="text-xs text-muted-foreground mt-0.5">ml</span>
-              </button>
-            ))}
-          </div>
-
-          {/* ── Snooze ── */}
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-            Snooze
-          </p>
-          <div className="grid grid-cols-4 gap-1.5 mb-4">
-            {snoozeDurations.map((min) => (
-              <button
-                key={min}
-                onClick={() => onSnooze(min)}
-                className="py-2.5 rounded-lg border border-border hover:border-primary hover:bg-muted text-foreground text-xs font-medium transition-all"
-              >
-                <Num>{min < 60 ? `${min}m` : `${min / 60}h`}</Num>
-              </button>
-            ))}
-          </div>
-
-          {/* ── Skip ── */}
-          <button
-            onClick={onSkip}
-            className="w-full py-2 text-muted-foreground text-xs font-medium hover:text-foreground transition-colors flex items-center justify-center gap-1.5"
-          >
-            <SkipForward className="w-3.5 h-3.5" /> Skip this reminder
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Settings Page ────────────────────────────────────────────────────────────
-
-function SettingsPage({
-  state,
-  onSave,
-  onTestReminder,
-  isSaving,
-}: {
-  state: AppState;
-  onSave: (p: Partial<AppState>) => Promise<boolean>;
-  onTestReminder: () => void;
-  isSaving: boolean;
-}) {
-  const today = todayStr();
-  const [goal, setGoal] = useState(getGoalForDate(state, today));
-  const [interval, setIntervalVal] = useState(state.reminderInterval);
-  const [snoozes, setSnoozes] = useState(state.snoozeDurations.join(", "));
-  const [enabled, setEnabled] = useState(state.reminderEnabled);
-  const [soundChoice, setSoundChoice] = useState(
-    normalizeSoundChoice(state.soundChoice),
-  );
-  const [soundVolume, setSoundVolume] = useState(state.soundVolume ?? 0.7);
-  const [soundEnabled, setSoundEnabled] = useState(state.soundEnabled ?? true);
-  const [activeSettingsTab, setActiveSettingsTab] = useState<
-    "hydration" | "sound" | "notifications"
-  >("hydration");
-  const [notificationQuickDrinkAmount, setNotificationQuickDrinkAmount] =
-    useState(state.notificationQuickDrinkAmount);
-  const [notificationQuickSnoozeMinutes, setNotificationQuickSnoozeMinutes] =
-    useState(state.notificationQuickSnoozeMinutes);
-  const [saved, setSaved] = useState(false);
-  const [notifPerm, setNotifPerm] = useState<NotificationPermission>(
-    "Notification" in window ? Notification.permission : "denied",
-  );
-  const browserUserAgent =
-    typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
-  const isEdgeBrowser = browserUserAgent.includes("edg/");
-  const notificationApiAvailable = "Notification" in window;
-  const serviceWorkerNotificationAvailable =
-    typeof window !== "undefined" &&
-    "serviceWorker" in navigator &&
-    window.isSecureContext;
-
-  useEffect(() => {
-    setGoal(getGoalForDate(state, today));
-  }, [state.dailyGoals, state.dailyGoal, today]);
-
-  async function save() {
-    if (isSaving) return;
-    const parsed = snoozes
-      .split(",")
-      .map((s) => parseInt(s.trim(), 10))
-      .filter((n) => !isNaN(n) && n > 0);
-    const ok = await onSave({
-      dailyGoal: goal,
-      reminderInterval: interval,
-      snoozeDurations: parsed.length ? parsed : state.snoozeDurations,
-      reminderEnabled: enabled,
-      soundChoice,
-      soundVolume,
-      soundEnabled,
-      notificationQuickDrinkAmount: normalizeNotificationQuickDrinkAmount(
-        notificationQuickDrinkAmount,
-      ),
-      notificationQuickSnoozeMinutes: normalizeNotificationQuickSnoozeMinutes(
-        notificationQuickSnoozeMinutes,
-      ),
-    });
-    if (ok) {
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-    }
-  }
-
-  function Toggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-    return (
-      <button
-        onClick={onToggle}
-        className="relative w-11 h-6 rounded-full transition-colors duration-200 shrink-0"
-        style={{
-          background: on ? "var(--primary)" : "var(--switch-background)",
-        }}
-      >
-        <span
-          className="absolute top-1 w-4 h-4 rounded-full bg-white shadow transition-all duration-200"
-          style={{ left: on ? "24px" : "4px" }}
-        />
-      </button>
-    );
-  }
-
-  return (
-    <div className="max-w-lg space-y-4 sm:space-y-5">
-      <div>
-        <h2 className="font-semibold text-foreground text-base mb-0.5">
-          Settings
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          Configure your hydration goals and reminder preferences
-        </p>
-      </div>
-
-      <div
-        role="tablist"
-        aria-label="Settings sections"
-        className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-muted/50 p-1"
-      >
-        {[
-          { key: "hydration", label: "Hydration" },
-          { key: "sound", label: "Sound" },
-          { key: "notifications", label: "Notifications" },
-        ].map((tab) => {
-          const active = activeSettingsTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              role="tab"
-              aria-selected={active}
-              onClick={() =>
-                setActiveSettingsTab(
-                  tab.key as "hydration" | "sound" | "notifications",
-                )
-              }
-              className={[
-                "w-full px-2 sm:px-3 py-2 rounded-lg text-[11px] sm:text-sm font-semibold whitespace-nowrap transition-colors duration-150",
-                active
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-foreground hover:bg-muted/70 hover:text-foreground",
-              ].join(" ")}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {activeSettingsTab === "hydration" && (
-        <div className="bg-card border border-border rounded-xl divide-y divide-border">
-          <div className="px-4 sm:px-5 py-4">
-            <label className="block text-sm font-medium text-foreground mb-2">
-              Today's Water Goal
-            </label>
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-              <input
-                type="number"
-                value={goal}
-                onChange={(e) => setGoal(Number(e.target.value))}
-                className="w-full sm:flex-1 bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
-                style={{ fontFamily: "Inter, sans-serif" }}
-              />
-              <span className="text-sm text-muted-foreground sm:shrink-0">
-                ml / day
-              </span>
-            </div>
-          </div>
-
-          <div className="px-4 sm:px-5 py-4">
-            <label className="block text-sm font-medium text-foreground mb-3">
-              Reminder Interval
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {[15, 30, 45, 60].map((v) => (
-                <button
-                  key={v}
-                  onClick={() => setIntervalVal(v)}
-                  className="py-2 rounded-lg border text-sm font-medium transition-all"
-                  style={{
-                    borderColor:
-                      interval === v ? "var(--primary)" : "var(--border)",
-                    background:
-                      interval === v ? "var(--primary)" : "transparent",
-                    color:
-                      interval === v
-                        ? "var(--primary-foreground)"
-                        : "var(--muted-foreground)",
-                    fontFamily: "Inter, sans-serif",
-                  }}
-                >
-                  {v}m
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="px-4 sm:px-5 py-4">
-            <label className="block text-sm font-medium text-foreground mb-1">
-              Snooze Durations
-            </label>
-            <p className="text-xs text-muted-foreground mb-2">
-              Comma-separated values in minutes
-            </p>
-            <input
-              type="text"
-              value={snoozes}
-              onChange={(e) => setSnoozes(e.target.value)}
-              className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
-              style={{ fontFamily: "Inter, sans-serif" }}
-            />
-          </div>
-
-          <div className="px-4 sm:px-5 py-4 flex items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-medium text-foreground">
-                Enable Reminders
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Show popup alerts on schedule
-              </p>
-            </div>
-            <Toggle on={enabled} onToggle={() => setEnabled((e) => !e)} />
-          </div>
-        </div>
-      )}
-
-      {activeSettingsTab === "sound" && (
-        <div>
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2.5 px-0.5">
-            Notification Sound
-          </p>
-          <div className="bg-card border border-border rounded-xl divide-y divide-border">
-            <div className="px-4 sm:px-5 py-4 flex items-start sm:items-center justify-between gap-3">
-              <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-                {soundEnabled ? (
-                  <Volume2 className="w-4 h-4 text-primary" />
-                ) : (
-                  <VolumeX className="w-4 h-4 text-muted-foreground" />
-                )}
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-foreground">
-                    Play Sound on Reminder
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Plays audio when reminder popup appears
-                  </p>
-                </div>
-              </div>
-              <Toggle
-                on={soundEnabled}
-                onToggle={() => setSoundEnabled((e) => !e)}
-              />
-            </div>
-
-            <div className="px-4 sm:px-5 py-4">
-              <label className="block text-sm font-medium text-foreground mb-2.5">
-                Sound
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {SOUND_OPTIONS.map((s) => {
-                  const active = soundChoice === s.id;
-                  return (
-                    <button
-                      key={s.id}
-                      onClick={() => setSoundChoice(s.id)}
-                      disabled={!soundEnabled}
-                      className="py-2 px-3 rounded-lg border text-xs font-medium transition-all disabled:opacity-40"
-                      style={{
-                        borderColor: active
-                          ? "var(--primary)"
-                          : "var(--border)",
-                        background: active ? "var(--primary)" : "transparent",
-                        color: active
-                          ? "var(--primary-foreground)"
-                          : "var(--muted-foreground)",
-                      }}
-                    >
-                      {s.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="px-4 sm:px-5 py-4">
-              <div className="flex items-center justify-between mb-2.5">
-                <label className="text-sm font-medium text-foreground">
-                  Volume
-                </label>
-                <Num className="text-sm text-muted-foreground">
-                  {Math.round(soundVolume * 100)}%
-                </Num>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={soundVolume}
-                onChange={(e) => setSoundVolume(Number(e.target.value))}
-                disabled={!soundEnabled}
-                className="w-full accent-primary disabled:opacity-40"
-              />
-              <div className="flex justify-end mt-3">
-                <button
-                  onClick={() => playTestSound(soundChoice, soundVolume)}
-                  disabled={!soundEnabled || soundChoice === "none"}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <Volume2 className="w-3.5 h-3.5" /> Test Sound
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {activeSettingsTab === "notifications" && (
-        <div className="space-y-4">
-          <div>
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2.5 px-0.5">
-              Browser Notifications
-            </p>
-
-            <div className="bg-card border border-border rounded-xl divide-y divide-border">
-              <div className="px-4 sm:px-5 py-4 space-y-3">
-                <p className="text-sm font-medium text-foreground">
-                  Reminder Quick Actions
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Configure buttons shown in OS notification. Skip is always
-                  included.
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className="space-y-1.5">
-                    <span className="text-xs text-muted-foreground">
-                      Drink Amount (ml)
-                    </span>
-                    <input
-                      type="number"
-                      min={1}
-                      value={notificationQuickDrinkAmount}
-                      onChange={(e) => {
-                        const next = Number(e.target.value);
-                        setNotificationQuickDrinkAmount(
-                          Number.isFinite(next) ? next : 0,
-                        );
-                      }}
-                      className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
-                      style={{ fontFamily: "Inter, sans-serif" }}
-                    />
-                  </label>
-                  <label className="space-y-1.5">
-                    <span className="text-xs text-muted-foreground">
-                      Snooze (minutes)
-                    </span>
-                    <input
-                      type="number"
-                      min={1}
-                      value={notificationQuickSnoozeMinutes}
-                      onChange={(e) => {
-                        const next = Number(e.target.value);
-                        setNotificationQuickSnoozeMinutes(
-                          Number.isFinite(next) ? next : 0,
-                        );
-                      }}
-                      className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
-                      style={{ fontFamily: "Inter, sans-serif" }}
-                    />
-                  </label>
-                </div>
-              </div>
-
-              {"Notification" in window ? (
-                <>
-                  <div className="px-4 sm:px-5 py-3 border-t border-border/70">
-                    <p className="text-[11px] text-muted-foreground">
-                      Status: Permission{" "}
-                      <span
-                        className={
-                          notifPerm === "granted"
-                            ? "font-semibold text-green-500"
-                            : "font-semibold text-red-500"
-                        }
-                      >
-                        {notifPerm}
-                      </span>{" "}
-                      · Web Notification API{" "}
-                      <span
-                        className={
-                          notificationApiAvailable
-                            ? "font-semibold text-green-500"
-                            : "font-semibold text-red-500"
-                        }
-                      >
-                        {notificationApiAvailable ? "available" : "unavailable"}
-                      </span>{" "}
-                      · Service Worker notifications{" "}
-                      <span
-                        className={
-                          serviceWorkerNotificationAvailable
-                            ? "font-semibold text-green-500"
-                            : "font-semibold text-red-500"
-                        }
-                      >
-                        {serviceWorkerNotificationAvailable
-                          ? "available"
-                          : "unavailable"}
-                      </span>
-                    </p>
-                  </div>
-
-                  <div className="px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Bell className="w-4 h-4 shrink-0 text-primary" />
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-foreground">
-                          OS Notifications
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {notifPerm === "granted"
-                            ? "Active — notifications should appear even when the tab is in background"
-                            : notifPerm === "denied"
-                              ? isEdgeBrowser
-                                ? "Blocked — in Edge, click the lock icon in the address bar, open Site permissions, and allow Notifications"
-                                : "Blocked — open site permissions in your browser and allow Notifications"
-                              : "Click Enable, then Allow in the browser prompt"}
-                        </p>
-                      </div>
-                    </div>
-                    {notifPerm === "granted" ? (
-                      <span className="shrink-0 text-xs font-medium text-green-500 bg-green-500/10 border border-green-500/20 px-2.5 py-1 rounded-full">
-                        Allowed
-                      </span>
-                    ) : notifPerm === "denied" ? (
-                      <span className="shrink-0 text-xs font-medium text-destructive bg-destructive/10 border border-destructive/20 px-2.5 py-1 rounded-full">
-                        Blocked
-                      </span>
-                    ) : (
-                      <button
-                        onClick={async () => {
-                          const granted = await requestNotificationPermission();
-                          setNotifPerm(granted ? "granted" : "denied");
-                        }}
-                        className="shrink-0 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-all"
-                      >
-                        Enable
-                      </button>
-                    )}
-                  </div>
-
-                  {notifPerm === "granted" && (
-                    <div className="px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-border/70">
-                      <p className="text-xs text-muted-foreground">
-                        Send a test notification right now
-                      </p>
-                      <button
-                        onClick={async () => {
-                          const timeStr = new Date().toLocaleTimeString([], {
-                            hour: "numeric",
-                            minute: "2-digit",
-                          });
-                          await sendOsNotification({
-                            title: "Time to drink water",
-                            body: `Test notification · ${timeStr}`,
-                            tagPrefix: "hydraa-test",
-                            allowReminderActions: true,
-                            reminderActionSettings: {
-                              drinkAmount:
-                                normalizeNotificationQuickDrinkAmount(
-                                  notificationQuickDrinkAmount,
-                                ),
-                              snoozeMinutes:
-                                normalizeNotificationQuickSnoozeMinutes(
-                                  notificationQuickSnoozeMinutes,
-                                ),
-                            },
-                          });
-                        }}
-                        className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs font-medium text-foreground hover:bg-muted transition-colors"
-                      >
-                        <Bell className="w-3 h-3" /> Send Test
-                      </button>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div className="px-4 sm:px-5 py-4">
-                  <p className="text-xs text-muted-foreground">
-                    Browser notifications are unavailable in this environment.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {"Notification" in window && notifPerm !== "granted" && (
-              <p className="text-[11px] text-muted-foreground mt-2 px-0.5">
-                {isEdgeBrowser
-                  ? "For Edge: if status is Blocked, open the lock icon near the address bar, go to Site permissions, then allow Notifications and refresh this page."
-                  : "If status is Blocked, open your browser site permissions, allow Notifications for this site, and refresh this page."}
-              </p>
-            )}
-          </div>
-
-          <div className="bg-card border border-border rounded-xl px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-            <div>
-              <p className="text-sm font-medium text-foreground">
-                Test Reminder Popup
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Fires the reminder popup + OS notification immediately
-              </p>
-            </div>
-            <button
-              onClick={onTestReminder}
-              className="w-full sm:w-auto shrink-0 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs font-medium text-foreground hover:bg-muted transition-colors"
-            >
-              <Bell className="w-3 h-3" /> Fire Now
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div className="pt-1 sm:pt-2 sm:flex sm:justify-end">
-        <button
-          onClick={save}
-          disabled={isSaving}
-          className="w-full sm:w-auto px-6 py-2.5 rounded-lg bg-primary text-primary-foreground font-semibold text-sm hover:opacity-90 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
-        >
-          {isSaving ? "Saving..." : saved ? "Saved ✓" : "Save Changes"}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// ─── Sidebar ──────────────────────────────────────────────────────────────────
-
-function Sidebar({
-  activeTab,
-  setActiveTab,
-  mode,
-  setMode,
-}: {
-  activeTab: TabKey;
-  setActiveTab: (t: TabKey) => void;
-  mode: ThemeMode;
-  setMode: (m: ThemeMode) => void;
-}) {
-  const [collapsed, setCollapsed] = useState(() => {
-    if (typeof window === "undefined") return false;
-    return window.innerWidth < 768;
-  });
-  const [themeOpen, setThemeOpen] = useState(false);
-  const themeRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function handler(e: MouseEvent) {
-      if (themeRef.current && !themeRef.current.contains(e.target as Node))
-        setThemeOpen(false);
-    }
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, []);
-
-  useEffect(() => {
-    function handleResize() {
-      if (window.innerWidth < 768) {
-        setCollapsed(true);
-        setThemeOpen(false);
-      }
-    }
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
-
-  const THEME_OPTS: { key: ThemeMode; label: string; Icon: any }[] = [
-    { key: "light", label: "Light", Icon: Sun },
-    { key: "dark", label: "Dark", Icon: Moon },
-  ];
-  const CurrentIcon = mode === "light" ? Sun : Moon;
-
-  const W = collapsed ? 60 : 220;
-
-  return (
-    <aside
-      className="h-dvh flex flex-col shrink-0 bg-card border-r border-border overflow-hidden relative z-20"
-      style={{
-        width: W,
-        transition: "width 0.22s cubic-bezier(0.4,0,0.2,1)",
-        minWidth: W,
-      }}
-    >
-      {/* Logo + collapse toggle */}
-      <div className="flex items-center justify-between h-14 px-3 border-b border-border">
-        <div className="flex items-center gap-2.5 overflow-hidden">
-          <Martini className="w-5 h-5" />
-          {!collapsed && (
-            <span className="font-bold text-md tracking-[0.15em] text-foreground whitespace-nowrap overflow-hidden">
-              HYDRAA
-            </span>
-          )}
-        </div>
-        <button
-          onClick={() => setCollapsed((c) => !c)}
-          className="p-1.5 rounded-lg transition-colors shrink-0 text-muted-foreground hover:text-foreground hover:bg-muted"
-          title={collapsed ? "Expand menu" : "Collapse menu"}
-        >
-          {collapsed ? (
-            <ChevronRight className="w-3.5 h-3.5" />
-          ) : (
-            <ChevronLeft className="w-3.5 h-3.5" />
-          )}
-        </button>
-      </div>
-
-      {/* Nav items */}
-      <nav className="flex-1 px-2 py-3 space-y-0.5 overflow-hidden">
-        {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
-          const active = activeTab === key;
-          return (
-            <button
-              key={key}
-              onClick={() => setActiveTab(key)}
-              title={collapsed ? label : undefined}
-              className={[
-                "w-full flex items-center rounded-lg py-2.5 text-sm font-medium transition-colors duration-150 relative",
-                collapsed ? "justify-center px-0" : "px-2.5",
-                active
-                  ? "bg-primary/10 text-primary"
-                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
-              ].join(" ")}
-              style={{ gap: collapsed ? 0 : 10 }}
-            >
-              {active && !collapsed && (
-                <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-primary" />
-              )}
-              <Icon className="w-4 h-4 shrink-0" />
-              {!collapsed && (
-                <span className="whitespace-nowrap overflow-hidden">
-                  {label}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* Theme selector */}
-      <div className="px-2 py-3 border-t border-border" ref={themeRef}>
-        {collapsed ? (
-          <div className="relative flex justify-center">
-            <button
-              onClick={() => setMode(mode === "light" ? "dark" : "light")}
-              title={`Switch to ${mode === "light" ? "dark" : "light"} theme`}
-              className="p-2.5 rounded-lg transition-colors text-muted-foreground hover:text-foreground hover:bg-muted"
-            >
-              <CurrentIcon className="w-4 h-4" />
-            </button>
-          </div>
-        ) : (
-          <div>
-            <div className="grid grid-cols-2 gap-1">
-              {THEME_OPTS.map(({ key, label, Icon }) => (
-                <button
-                  key={key}
-                  onClick={() => setMode(key)}
-                  title={label}
-                  className={[
-                    "flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition-colors duration-150",
-                    mode === key
-                      ? "bg-primary/10 text-primary"
-                      : "text-muted-foreground hover:bg-muted hover:text-primary",
-                  ].join(" ")}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    </aside>
-  );
-}
+import { BottomNav } from "./components/hydraa/BottomNav";
+import { DashboardPage } from "./components/hydraa/DashboardPage";
+import { HistoryPage } from "./components/hydraa/HistoryPage";
+import { OnboardingModal } from "./components/hydraa/OnboardingModal";
+import { RecordDrinkModal } from "./components/hydraa/RecordDrinkModal";
+import { ReminderModal } from "./components/hydraa/ReminderModal";
+import { SettingsPage } from "./components/hydraa/SettingsPage";
+import { Sidebar } from "./components/hydraa/Sidebar";
+import { SyncBadge } from "./components/hydraa/SyncBadge";
+import { TrendsPage } from "./components/hydraa/TrendsPage";
+import { Num } from "./components/hydraa/primitives";
+import { buildDailyAverageIntervalData, buildDailyData, buildMonthlyData, buildRangedAverageIntervalData, buildRangedDailyData, buildRangedMonthlyData, getAverageConsumptionMinutesForRecords } from "./lib/chartData";
+import { type DateRangePreset, computePresetRange } from "./lib/dateRange";
+import { getAllDrinks } from "./lib/drinks";
+import { downloadBlob, extractParts, formatAgo, todayStr } from "./lib/format";
+import { REMINDER_NOTIFICATION_EVENT, type ReminderNotificationAction, fireNativeNotification, normalizeNotificationQuickDrinkAmount, normalizeNotificationQuickSnoozeMinutes, requestNotificationPermission } from "./lib/notifications";
+import { isInQuietHours, msUntilQuietEnd } from "./lib/quietHours";
+import { startReminderSound, stopReminderSound } from "./lib/sound";
+import { ensureUniqueRecordIds, getDefaultState, getGoalForDate } from "./lib/state";
+import { getBestStreak, getCurrentStreak } from "./lib/stats";
+import { type RemoteState, SyncAuthError, type SyncOp, type SyncStatus, applyOps, classifySyncError, compactQueue, diffStates, fetchRemoteState, fetchWorkbookXml, loadCache, loadQueue, newRecordId, pushOps, saveCache, saveQueue, setSyncKey, syncErrorMessage } from "./lib/sync";
+import type { AppState, DrinkType, HydrationRecord, TabKey, ThemeMode } from "./lib/types";
+import { useMediaQuery } from "./lib/useMediaQuery";
+import { useTheme } from "./lib/useTheme";
 
 // ─── Main App ─────────────────────────────────────────────────────────────────
 export default function App() {
@@ -2718,14 +65,17 @@ export default function App() {
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const mobileActionsRef = useRef<HTMLDivElement>(null);
   const hydratedRef = useRef(false);
-  const autoBackupInFlightRef = useRef(false);
-  const pendingAutoBackupStateRef = useRef<AppState | null>(null);
   // const exportQueuedRef = useRef(false);
   const [expandedHistoryDates, setExpandedHistoryDates] = useState<Set<string>>(
     new Set([todayStr()]),
   );
   // Always-fresh ref so callbacks closed in timeouts can read latest state
   const appStateRef = useRef(appState);
+  const lastAddedIdRef = useRef<string | null>(null);
+  const localDrinkChangeRef = useRef(false);
+  const [celebrating, setCelebrating] = useState(false);
+  const prevTodayTotalRef = useRef<number | null>(null);
+  const isNarrow = useMediaQuery("(max-width: 767px)");
   useEffect(() => {
     appStateRef.current = appState;
   }, [appState]);
@@ -2793,72 +143,30 @@ export default function App() {
     }
   }, [loadingAction]);
 
-  const fetchGoogleSheetState = useCallback(async () => {
-    // Read state from Google Apps Script JSON endpoint first.
-    try {
-      const jsonUrl = `${APPS_SCRIPT_URL}?action=getState&_=${Date.now()}`;
-      const response = await fetch(jsonUrl, {
-        cache: "no-store",
-        mode: "cors",
-        redirect: "follow",
-        credentials: "omit",
-      });
-      if (response.ok) {
-        const textData = await response.text();
-        try {
-          const payload = JSON.parse(textData) as {
-            ok?: boolean;
-            state?: unknown;
-            theme?: unknown;
-          };
-          if (
-            payload?.ok &&
-            payload.state &&
-            typeof payload.state === "object"
-          ) {
-            return {
-              state: mergeDefaults(payload.state),
-              theme: parseTheme(payload.theme),
-            };
-          }
-        } catch (parseError) {
-          console.warn("Failed to parse getState JSON response:", parseError);
-        }
-      }
-    } catch (error) {
-      console.error(
-        "Error loading data from Google Sheet JSON endpoint:",
-        error,
-      );
-    }
+  // ── Sync engine ─────────────────────────────────────────────────────────
+  // The app works from a copy in this browser. Each change is queued as a
+  // small operation and merged into the Google Sheet by the Apps Script.
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("idle");
+  const [pendingCount, setPendingCount] = useState(() => loadQueue().length);
+  const [remoteChecked, setRemoteChecked] = useState(false);
+  const [keyConfigured, setKeyConfigured] = useState(true);
+  const syncedStateRef = useRef<AppState | null>(null);
+  const queueRef = useRef<SyncOp[]>(loadQueue());
+  const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushingRef = useRef(false);
+  const themeDirtyRef = useRef(false);
+  const lastSyncedThemeRef = useRef<ThemeMode | null>(null);
+  const syncStatusRef = useRef<SyncStatus>("idle");
+  const modeRef = useRef(mode);
 
-    // Fallback to public Google Sheet CSV if Apps Script endpoint fails.
-    try {
-      const response = await fetch(`${GOOGLE_FETCH_URL}&_=${Date.now()}`, {
-        cache: "no-store",
-      });
-      if (response.ok) {
-        const textData = await response.text();
-        const parsed = parseSheetResponseToState(
-          textData,
-          response.headers.get("content-type"),
-        );
-        if (parsed) return parsed;
-      } else {
-        console.warn(
-          "Google Sheet CSV fetch failed with status:",
-          response.status,
-        );
-      }
-    } catch (error) {
-      console.error(
-        "Error loading data from Google Sheet CSV endpoint:",
-        error,
-      );
+  function updateSyncStatus(next: SyncStatus) {
+    const prev = syncStatusRef.current;
+    syncStatusRef.current = next;
+    setSyncStatus(next);
+    if (next !== prev && next !== "idle" && next !== "syncing") {
+      toast.error(syncErrorMessage(next), { id: "hydraa-sync" });
     }
-
-    return null;
-  }, []);
+  }
 
   function finishLoading() {
     setLoadingProgress(100);
@@ -2876,99 +184,150 @@ export default function App() {
     }, 250);
   }
 
-  async function saveStateToGoogleSheet(
-    stateToSave: AppState,
-    themeToSave: ThemeMode,
-  ) {
-    const payload = {
-      action: "saveState",
-      sheetId: GOOGLE_SHEET_ID,
-      state: stateToSave,
-      theme: themeToSave,
-      exportedAt: new Date().toISOString(),
-    };
-
-    const formData = new URLSearchParams({
-      action: "saveState",
-      sheetId: GOOGLE_SHEET_ID,
-      payload: JSON.stringify(payload),
-    });
-
-    const response = await fetch(APPS_SCRIPT_URL, {
-      method: "POST",
-      mode: "cors",
-      redirect: "follow",
-      credentials: "omit",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-      },
-      body: formData.toString(),
-    });
-
-    if (!response.ok) {
-      throw new Error(`Google Sheet save failed: ${response.status}`);
-    }
-
-    const parsed = await fetchGoogleSheetState();
-    if (parsed) {
-      setAppState(parsed.state);
-      setMode(parsed.theme);
-      return;
-    }
-
-    setAppState(stateToSave);
-    setMode(themeToSave);
+  function adoptRemote(remote: RemoteState) {
+    const merged = applyOps(remote.state, queueRef.current);
+    syncedStateRef.current = merged;
+    appStateRef.current = merged;
+    setAppState(merged);
+    lastSyncedThemeRef.current = remote.theme;
+    modeRef.current = remote.theme;
+    setMode(remote.theme);
+    setKeyConfigured(remote.keyConfigured);
+    saveCache(merged, remote.theme);
   }
 
-  async function runAutoBackup(
-    stateSnapshot: AppState,
-    successMessage = "Backup saved to Google Sheet.",
-  ) {
-    pendingAutoBackupStateRef.current = stateSnapshot;
-    if (autoBackupInFlightRef.current) return;
+  function scheduleFlush(delay = 800) {
+    if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+    flushTimerRef.current = setTimeout(() => {
+      void flushQueue();
+    }, delay);
+  }
 
+  async function flushQueue(): Promise<boolean> {
+    if (flushTimerRef.current) {
+      clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
+    }
+    if (flushingRef.current) return false;
+    if (!queueRef.current.length && !themeDirtyRef.current) return true;
+    flushingRef.current = true;
+    updateSyncStatus("syncing");
     setAutoBackupLoading(true);
-    autoBackupInFlightRef.current = true;
-    let didSave = false;
+    const sending = queueRef.current;
+    themeDirtyRef.current = false;
     try {
-      while (pendingAutoBackupStateRef.current) {
-        const nextSnapshot = pendingAutoBackupStateRef.current;
-        pendingAutoBackupStateRef.current = null;
-        await saveStateToGoogleSheet(nextSnapshot, mode);
-        didSave = true;
-      }
-      if (didSave) {
-        toast.success(successMessage);
-      }
+      const remote = await pushOps(sending, modeRef.current);
+      queueRef.current = queueRef.current.slice(sending.length);
+      saveQueue(queueRef.current);
+      setPendingCount(queueRef.current.length);
+      if (remote) adoptRemote(remote);
+      updateSyncStatus("idle");
+      if (queueRef.current.length) scheduleFlush(300);
+      return true;
     } catch (error) {
-      console.error("Auto backup failed:", error);
-      toast.error("Auto backup failed. You can use Backup manually.");
+      console.error("Sync failed:", error);
+      updateSyncStatus(classifySyncError(error));
+      return false;
     } finally {
-      autoBackupInFlightRef.current = false;
+      flushingRef.current = false;
       finishAutoBackupLoading();
     }
   }
 
-  // Load application state from Google Sheet.
+  /** Queues whatever changed since the last recorded state, then syncs in the background. */
+  function runAutoBackup(stateSnapshot: AppState, _message?: string) {
+    const base = syncedStateRef.current ?? getDefaultState();
+    const ops = diffStates(base, stateSnapshot);
+    syncedStateRef.current = stateSnapshot;
+    saveCache(stateSnapshot, modeRef.current);
+    if (!ops.length) return;
+    queueRef.current = compactQueue([...queueRef.current, ...ops]);
+    saveQueue(queueRef.current);
+    setPendingCount(queueRef.current.length);
+    scheduleFlush();
+  }
+
+  async function refreshFromSheet() {
+    if (flushingRef.current || queueRef.current.length) return;
+    try {
+      const remote = await fetchRemoteState();
+      if (remote && !flushingRef.current && !queueRef.current.length) {
+        adoptRemote(remote);
+        updateSyncStatus("idle");
+      }
+    } catch (error) {
+      updateSyncStatus(classifySyncError(error));
+    }
+  }
+
+  // Theme changes are sent along with the next sync.
   useEffect(() => {
-    async function fetchDriveData() {
+    modeRef.current = mode;
+    if (!hydratedRef.current) return;
+    saveCache(appStateRef.current, mode);
+    if (lastSyncedThemeRef.current && lastSyncedThemeRef.current !== mode) {
+      themeDirtyRef.current = true;
+      scheduleFlush();
+    }
+  }, [mode]);
+
+  // Load: show the local copy at once, then refresh from the Sheet.
+  useEffect(() => {
+    let cancelled = false;
+    const cached = loadCache();
+    if (cached) {
+      const local = applyOps(cached.state, queueRef.current);
+      syncedStateRef.current = local;
+      appStateRef.current = local;
+      setAppState(local);
+      modeRef.current = cached.theme;
+      setMode(cached.theme);
+      hydratedRef.current = true;
+      setLoaded(true);
+    }
+    (async () => {
       try {
-        const parsed = await fetchGoogleSheetState();
-        if (parsed) {
-          setAppState(parsed.state);
-          setMode(parsed.theme);
+        const remote = await fetchRemoteState();
+        if (!cancelled && remote) {
+          adoptRemote(remote);
+          updateSyncStatus("idle");
         }
       } catch (err) {
-        console.error("Error fetching data from Google Sheet:", err);
+        console.error("Error loading data from Google Sheet:", err);
+        if (!cancelled) updateSyncStatus(classifySyncError(err));
       } finally {
-        hydratedRef.current = true;
-        setLoaded(true);
-        requestNotificationPermission();
+        if (!cancelled) {
+          if (!syncedStateRef.current) {
+            syncedStateRef.current = appStateRef.current;
+          }
+          hydratedRef.current = true;
+          setLoaded(true);
+          setRemoteChecked(true);
+          requestNotificationPermission();
+          if (queueRef.current.length) scheduleFlush(300);
+        }
       }
-    }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-    fetchDriveData();
-  }, [fetchGoogleSheetState, setMode]);
+  // Pick up changes made on other devices when the app comes back into view.
+  useEffect(() => {
+    function onVisible() {
+      if (document.visibilityState === "visible") void refreshFromSheet();
+    }
+    function onOnline() {
+      void flushQueue();
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onOnline);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onOnline);
+    };
+  }, []);
 
   useEffect(() => {
     const id = setInterval(() => setTick((t) => t + 1), 30000);
@@ -3069,15 +428,18 @@ export default function App() {
 
   function openReminderAlert() {
     const s = appStateRef.current;
-    const todayDate = new Date().toISOString().slice(0, 10);
-    const todayWaterAmount = s.records
-      .filter(
-        (r) =>
-          r.date === todayDate && r.type === "drink" && r.drinkType === "water",
-      )
+    if (isInQuietHours(s)) {
+      // Quiet hours: wait until they end, then remind.
+      scheduleReminder(msUntilQuietEnd(s) + 1000);
+      return;
+    }
+    const todayDate = todayStr();
+    // All drinks count toward the daily goal.
+    const todayTotalAmount = s.records
+      .filter((r) => r.date === todayDate && r.type === "drink")
       .reduce((sum, r) => sum + r.amount, 0);
     const goal = getGoalForDate(s, todayDate);
-    void fireNativeNotification(todayWaterAmount, goal, {
+    void fireNativeNotification(todayTotalAmount, goal, {
       drinkAmount: s.notificationQuickDrinkAmount,
       snoozeMinutes: s.notificationQuickSnoozeMinutes,
     });
@@ -3092,6 +454,10 @@ export default function App() {
         const s = appStateRef.current;
         if (!s.reminderEnabled) return;
         setNextReminderEndsAt(null);
+        if (isInQuietHours(s)) {
+          scheduleReminder(msUntilQuietEnd(s) + 1000);
+          return;
+        }
         openReminderAlert();
       }, ms);
     },
@@ -3128,7 +494,7 @@ export default function App() {
         ? computeWaterTotal(patch.date, patch.amount, patch.drinkType)
         : 0;
     const record: HydrationRecord = {
-      id: patch.timestamp.toString(),
+      id: newRecordId(patch.timestamp),
       dailyWaterTotal: water,
       ...patch,
     };
@@ -3141,7 +507,26 @@ export default function App() {
     };
     appStateRef.current = nextState;
     setAppState(nextState);
+    lastAddedIdRef.current = record.id;
+    if (record.type === "drink") localDrinkChangeRef.current = true;
     return nextState;
+  }
+
+  function toastWithUndo(text: string, id: string) {
+    toast.success(text, {
+      duration: 6000,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          handleDeleteRecord(id);
+          toast("Removed.");
+        },
+      },
+    });
+  }
+
+  function drinkLabel(dt: DrinkType) {
+    return (allDrinks[dt]?.label ?? dt).toLowerCase();
   }
 
   function clearSnoozeTimer() {
@@ -3164,7 +549,9 @@ export default function App() {
       type: "drink",
       source: "reminder",
     });
+    const addedId = lastAddedIdRef.current;
     void runAutoBackup(nextState);
+    if (addedId) toastWithUndo(`Added ${ml} ml water`, addedId);
     clearSnoozeTimer();
     setShowReminder(false);
     scheduleReminder(appState.reminderInterval * 60000);
@@ -3189,6 +576,7 @@ export default function App() {
       type: "drink",
       source: "manual",
     });
+    const addedId = lastAddedIdRef.current;
 
     if (snoozeTimer) {
       const skipTs = Date.now();
@@ -3210,7 +598,22 @@ export default function App() {
       scheduleReminder(appStateRef.current.reminderInterval * 60000);
     }
 
-    void runAutoBackup(nextState);
+    // Sync the latest state so a stopped snooze is saved too.
+    void nextState;
+    void runAutoBackup(appStateRef.current);
+    if (addedId) {
+      toastWithUndo(`Added ${amount} ml ${drinkLabel(drinkType)}`, addedId);
+    }
+  }
+
+  function handleRepeatLast() {
+    const last = appStateRef.current.records.find((r) => r.type === "drink");
+    if (!last) return;
+    handleManualRecord({
+      drinkType: last.drinkType,
+      amount: last.amount,
+      timestamp: Date.now(),
+    });
   }
 
   function handleUpdateRecord({
@@ -3350,7 +753,6 @@ export default function App() {
           Number(action.replace("hydraa-drink-", "")),
         );
         handleReminderDrink(amount);
-        toast.success(`Recorded ${amount} ml from reminder notification.`);
         return;
       }
 
@@ -3420,26 +822,10 @@ export default function App() {
     setLoadingAction("export");
     setDlFlash(true);
     try {
-      const response = await fetch(
-        `${APPS_SCRIPT_URL}?action=getXml&_=${Date.now()}`,
-        {
-          cache: "no-store",
-          mode: "cors",
-          redirect: "follow",
-          credentials: "omit",
-        },
-      );
-      if (!response.ok) {
-        throw new Error(
-          `Google Sheet workbook export failed: ${response.status}`,
-        );
-      }
-
-      const workbookXml = await response.text();
+      const workbookXml = await fetchWorkbookXml();
       if (!workbookXml.trim()) {
         throw new Error("Received empty workbook export from Google Sheet");
       }
-
       const blob = new Blob([workbookXml], {
         type: "application/vnd.ms-excel",
       });
@@ -3457,15 +843,28 @@ export default function App() {
   async function handleBackup() {
     setLoadingAction("backup");
     try {
-      await saveStateToGoogleSheet(appStateRef.current, mode);
-
-      toast.success("Backup saved to Google Sheet.");
+      const pushed = await flushQueue();
+      if (!pushed) throw lastSyncError();
+      const remote = await fetchRemoteState();
+      if (remote) adoptRemote(remote);
+      updateSyncStatus("idle");
+      toast.success("Synced with Google Sheet.", { id: "hydraa-sync" });
     } catch (error: any) {
-      console.error("Backup failed:", error);
-      toast.error("Failed to save backup to Google Sheet.");
+      console.error("Sync failed:", error);
+      const status = classifySyncError(error);
+      syncStatusRef.current = status;
+      setSyncStatus(status);
+      toast.error(syncErrorMessage(status), { id: "hydraa-sync" });
     } finally {
       finishLoading();
     }
+  }
+
+  function lastSyncError() {
+    const status = syncStatusRef.current;
+    if (status === "unauthorized") return new SyncAuthError("unauthorized");
+    if (status === "outdated") return new Error("no xml or state in payload");
+    return new Error("offline");
   }
 
   async function handleSettingsSave(p: Partial<AppState>): Promise<boolean> {
@@ -3475,23 +874,66 @@ export default function App() {
       const today = todayStr();
       const { dailyGoal: todayGoalInput, ...rest } = p;
       const next: AppState = { ...current, ...rest };
-
       if (todayGoalInput !== undefined) {
         const existing = next.dailyGoals.filter((g) => g.date !== today);
         next.dailyGoals = [...existing, { date: today, goal: todayGoalInput }];
       }
-
+      appStateRef.current = next;
       setAppState(next);
-      await saveStateToGoogleSheet(next, mode);
-      toast.success("Settings saved to Google Sheet.");
+      runAutoBackup(next);
+      const synced = await flushQueue();
+      if (synced) toast.success("Settings saved.");
+      else toast.success("Settings saved on this device. They will sync later.");
       return true;
     } catch (error: any) {
       console.error("Settings save failed:", error);
-      toast.error("Failed to save settings to Google Sheet.");
+      toast.error("Failed to save settings.");
       return false;
     } finally {
       finishLoading();
     }
+  }
+
+  function handleOnboardingFinish(values: {
+    dailyGoal: number;
+    reminderInterval: number;
+    quietHoursEnabled: boolean;
+    quietHoursStart: string;
+    quietHoursEnd: string;
+  }) {
+    const current = appStateRef.current;
+    const today = todayStr();
+    const next: AppState = {
+      ...current,
+      ...values,
+      dailyGoals: [
+        ...current.dailyGoals.filter((g) => g.date !== today),
+        { date: today, goal: values.dailyGoal },
+      ],
+      onboarded: true,
+    };
+    appStateRef.current = next;
+    setAppState(next);
+    runAutoBackup(next);
+    void flushQueue();
+    toast.success("You're all set. Stay hydrated!");
+  }
+
+  function handleOnboardingSkip() {
+    const next: AppState = { ...appStateRef.current, onboarded: true };
+    appStateRef.current = next;
+    setAppState(next);
+    runAutoBackup(next);
+  }
+
+  function handleSyncKeyChange(key: string) {
+    setSyncKey(key.trim());
+    syncStatusRef.current = "idle";
+    setSyncStatus("idle");
+    void (async () => {
+      const ok = await flushQueue();
+      if (ok) await refreshFromSheet();
+    })();
   }
 
   function toggleHistoryDate(date: string) {
@@ -3536,9 +978,6 @@ export default function App() {
   const todayGoal = getGoalForDate(appState, today);
   const todayRecs = appState.records.filter((r) => r.date === today);
   const todayDrinks = todayRecs.filter((r) => r.type === "drink");
-  const todayWater = todayDrinks
-    .filter((r) => r.drinkType === "water")
-    .reduce((s, r) => s + r.amount, 0);
   const todayTotal = todayDrinks.reduce((s, r) => s + r.amount, 0);
   const drinkRecsAsc = [...todayDrinks].reverse();
   const firstDrink = drinkRecsAsc[0];
@@ -3546,12 +985,22 @@ export default function App() {
   const timeSinceLast = lastDrink
     ? formatAgo(Date.now() - lastDrink.timestamp)
     : "—";
-  const pct = todayGoal > 0 ? Math.min((todayWater / todayGoal) * 100, 100) : 0;
+  // All drinks count toward the goal.
+  const pct = todayGoal > 0 ? Math.min((todayTotal / todayGoal) * 100, 100) : 0;
   const todayGoalPct =
     todayGoal > 0 ? Math.min((todayTotal / todayGoal) * 100, 100) : 0;
   const reminderRecs = todayRecs.filter((r) => r.source === "reminder");
-  const allDrinks = DRINKS;
-  const allDrinkKeys = Object.keys(DRINKS);
+  const allDrinks = getAllDrinks(appState.customDrinks);
+  const allDrinkKeys = Object.keys(allDrinks);
+  const lastDrinkAny = appState.records.find((r) => r.type === "drink");
+  const currentStreak = getCurrentStreak(appState);
+  const bestStreak = getBestStreak(appState);
+  const quietNow = isInQuietHours(appState);
+  const showOnboarding =
+    loaded &&
+    remoteChecked &&
+    !appState.onboarded &&
+    appState.records.length === 0;
 
   const todayByType = allDrinkKeys
     .map((dt) => ({
@@ -3617,12 +1066,37 @@ export default function App() {
   }));
   const allTotal = allByType.reduce((s, x) => s + x.amount, 0);
 
+  // Celebrate once when today's total first reaches the goal.
+  useEffect(() => {
+    if (!loaded) return;
+    const prev = prevTodayTotalRef.current;
+    prevTodayTotalRef.current = todayTotal;
+    const fromLocalDrink = localDrinkChangeRef.current;
+    localDrinkChangeRef.current = false;
+    if (prev === null || todayGoal <= 0 || !fromLocalDrink) return;
+    if (prev < todayGoal && todayTotal >= todayGoal) {
+      setCelebrating(true);
+      toast.success("Daily goal reached. Nice work!");
+      const id = setTimeout(() => setCelebrating(false), 2800);
+      return () => clearTimeout(id);
+    }
+  }, [todayTotal, todayGoal, loaded]);
+
   if (!loaded) {
     return (
       <div className="flex h-screen items-center justify-center bg-background font-sans">
         <div className="flex flex-col items-center gap-3">
-          <Martini className="w-10 h-10" />
-          <p className="text-2xl font-semibold tracking-[0.18em] text-foreground">
+          <span className="relative grid place-items-center w-16 h-16">
+            <span className="hydraa-ripple" />
+            <span
+              className="hydraa-ripple"
+              style={{ animationDelay: "1.2s" }}
+            />
+            <span className="relative grid place-items-center w-14 h-14 rounded-2xl bg-gradient-to-b from-water to-water-deep text-white shadow-pop">
+              <Droplet className="w-7 h-7" />
+            </span>
+          </span>
+          <p className="mt-3 pl-[0.3em] text-xl font-semibold tracking-[0.3em] text-foreground">
             HYDRAA
           </p>
         </div>
@@ -3664,12 +1138,15 @@ export default function App() {
       {/* ── MAIN AREA ── */}
       <div className="flex-1 flex flex-col min-w-[320px] sm:min-w-0 overflow-hidden">
         {/* topBar */}
-        <header className="shrink-0 bg-card border-b border-border flex h-14 items-center justify-between px-3 sm:px-6 gap-2 sm:gap-3">
+        <header className="shrink-0 bg-header-glass backdrop-blur-xl border-b border-border flex h-16 items-center justify-between px-3 sm:px-8 gap-2 sm:gap-3 relative z-10">
           {/* Snooze countdown widget */}
           <div className="flex items-center gap-2 min-w-0 flex-1">
             {snoozeTimer ? (
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-muted/50 border border-border">
-                <Bell className="w-3.5 h-3.5 text-primary shrink-0" />
+              <div className="flex items-center gap-2.5 pl-1.5 pr-3 py-1.5 rounded-full bg-card border border-border shadow-card">
+                <span className="relative grid place-items-center w-7 h-7 rounded-full bg-primary/15 shrink-0">
+                  <Bell className="w-3.5 h-3.5 text-primary" />
+                  <span className="hydraa-live-dot absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-primary" />
+                </span>
                 <span className="text-xs text-foreground hidden sm:inline">
                   Next reminder
                 </span>
@@ -3680,7 +1157,7 @@ export default function App() {
                   <button
                     onClick={handleResumeSnooze}
                     title="Resume snooze"
-                    className="p-1 rounded hover:bg-border transition-colors text-primary"
+                    className="p-1.5 rounded-full hover:bg-muted transition-colors text-primary"
                   >
                     <Play className="w-3.5 h-3.5" />
                   </button>
@@ -3688,7 +1165,7 @@ export default function App() {
                   <button
                     onClick={handlePauseSnooze}
                     title="Pause snooze"
-                    className="p-1 rounded hover:bg-border transition-colors text-foreground"
+                    className="p-1.5 rounded-full hover:bg-muted transition-colors text-foreground"
                   >
                     <Pause className="w-3.5 h-3.5" />
                   </button>
@@ -3696,16 +1173,32 @@ export default function App() {
                 <button
                   onClick={handleCancelSnooze}
                   title="Cancel snooze"
-                  className="p-1 rounded hover:bg-border transition-colors text-foreground"
+                  className="p-1.5 rounded-full hover:bg-muted transition-colors text-foreground"
                 >
                   <X className="w-3 h-3" />
                 </button>
               </div>
             ) : (
               <div className="min-w-0">
-                {appState.reminderEnabled && nextReminderCountdown && (
-                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-muted border border-border">
-                    <Bell className="w-3.5 h-3.5 text-primary shrink-0" />
+                {appState.reminderEnabled && quietNow && (
+                  <div className="flex items-center gap-2.5 pl-1.5 pr-3 py-1.5 rounded-full bg-card border border-border shadow-card">
+                    <span className="grid place-items-center w-7 h-7 rounded-full bg-muted shrink-0">
+                      <Moon className="w-3.5 h-3.5 text-muted-foreground" />
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      Quiet until{" "}
+                      <Num className="font-semibold text-foreground">
+                        {appState.quietHoursEnd}
+                      </Num>
+                    </span>
+                  </div>
+                )}
+                {appState.reminderEnabled && !quietNow && nextReminderCountdown && (
+                  <div className="flex items-center gap-2.5 pl-1.5 pr-3 py-1.5 rounded-full bg-card border border-border shadow-card">
+                    <span className="relative grid place-items-center w-7 h-7 rounded-full bg-primary/15 shrink-0">
+                  <Bell className="w-3.5 h-3.5 text-primary" />
+                  <span className="hydraa-live-dot absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-primary" />
+                </span>
                     <span className="text-xs text-muted-foreground hidden sm:inline">
                       Next reminder:
                     </span>
@@ -3718,105 +1211,88 @@ export default function App() {
             )}
           </div>
 
-          <div className="hidden sm:flex items-center gap-2 flex-wrap justify-end">
+          <div className="flex items-center gap-2 shrink-0" ref={mobileActionsRef}>
+            <SyncBadge
+              status={syncStatus}
+              pending={pendingCount}
+              busy={loadingAction === "backup"}
+              onClick={handleBackup}
+            />
             <button
               onClick={() => setShowRecord(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 transition-opacity"
+              className="flex items-center gap-1.5 px-3 sm:pl-3.5 sm:pr-4 py-2 rounded-full bg-primary text-primary-foreground text-sm font-semibold shadow-card hover:brightness-110"
+              title="Record drink"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               <span className="hidden sm:inline">Record Drink</span>
             </button>
-            <button
-              onClick={handleBackup}
-              disabled={!!loadingAction}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-foreground text-sm font-medium hover:bg-muted transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              <ClipboardList className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">
-                {loadingAction === "backup" ? "Backing up..." : "Backup"}
-              </span>
-            </button>
-            <button
-              onClick={handleDownload}
-              disabled={!!loadingAction}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-foreground text-sm font-medium hover:bg-muted transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">
-                {loadingAction === "export"
-                  ? "Exporting..."
-                  : dlFlash
-                    ? "Exported ✓"
-                    : "Export"}
-              </span>
-            </button>
-            <button
-              onClick={() => setShowReminder(true)}
-              title="Preview reminder"
-              className="p-2 rounded-lg border border-border hover:bg-muted transition-colors"
-            >
-              <Bell className="w-4 h-4 text-muted-foreground" />
-            </button>
-          </div>
-
-          <div
-            className="sm:hidden flex items-center shrink-0"
-            ref={mobileActionsRef}
-          >
             <div className="relative">
               <button
                 onClick={() => setMobileActionsOpen((v) => !v)}
-                className="p-2 rounded-lg border border-border hover:bg-muted transition-colors"
-                title="Actions"
+                className="p-2.5 rounded-full border border-border bg-card hover:bg-muted transition-colors"
+                title="More actions"
+                aria-haspopup="menu"
+                aria-expanded={mobileActionsOpen}
               >
-                <Menu className="w-4 h-4 text-muted-foreground" />
+                <MoreHorizontal className="w-4 h-4 text-muted-foreground" />
               </button>
-
               {mobileActionsOpen && (
-                <div className="absolute right-0 mt-2 w-52 bg-card border border-border rounded-lg shadow-xl z-50 overflow-hidden">
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-60 p-1.5 bg-popover border border-border rounded-2xl shadow-pop z-50 overflow-hidden hydraa-rise"
+                >
                   <button
-                    onClick={() => {
-                      setShowRecord(true);
-                      setMobileActionsOpen(false);
-                    }}
-                    className="w-full px-3 py-2.5 text-left text-sm text-foreground hover:bg-muted flex items-center gap-2"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Record Drink
-                  </button>
-                  <button
+                    role="menuitem"
                     onClick={() => {
                       handleBackup();
                       setMobileActionsOpen(false);
                     }}
                     disabled={!!loadingAction}
-                    className="w-full px-3 py-2.5 text-left text-sm text-foreground hover:bg-muted flex items-center gap-2 disabled:opacity-60"
+                    className="w-full px-3 py-2.5 rounded-xl text-left text-sm text-foreground hover:bg-muted flex items-center gap-2.5 disabled:opacity-60"
                   >
-                    <ClipboardList className="w-3.5 h-3.5" />
-                    {loadingAction === "backup" ? "Backing up..." : "Backup"}
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    {loadingAction === "backup" ? "Syncing..." : "Sync now"}
                   </button>
                   <button
+                    role="menuitem"
                     onClick={() => {
                       handleDownload();
                       setMobileActionsOpen(false);
                     }}
                     disabled={!!loadingAction}
-                    className="w-full px-3 py-2.5 text-left text-sm text-foreground hover:bg-muted flex items-center gap-2 disabled:opacity-60"
+                    className="w-full px-3 py-2.5 rounded-xl text-left text-sm text-foreground hover:bg-muted flex items-center gap-2.5 disabled:opacity-60"
                   >
                     <Download className="w-3.5 h-3.5" />
                     {loadingAction === "export"
                       ? "Exporting..."
                       : dlFlash
                         ? "Exported ✓"
-                        : "Export"}
+                        : "Export to Excel"}
                   </button>
                   <button
+                    role="menuitem"
                     onClick={() => {
                       setShowReminder(true);
                       setMobileActionsOpen(false);
                     }}
-                    className="w-full px-3 py-2.5 text-left text-sm text-foreground hover:bg-muted flex items-center gap-2"
+                    className="w-full px-3 py-2.5 rounded-xl text-left text-sm text-foreground hover:bg-muted flex items-center gap-2.5"
                   >
                     <Bell className="w-3.5 h-3.5" /> Preview reminder
+                  </button>
+                  <button
+                    role="menuitem"
+                    onClick={() => {
+                      setMode(mode === "dark" ? "light" : "dark");
+                      setMobileActionsOpen(false);
+                    }}
+                    className="md:hidden w-full px-3 py-2.5 rounded-xl text-left text-sm text-foreground hover:bg-muted flex items-center gap-2.5"
+                  >
+                    {mode === "dark" ? (
+                      <Sun className="w-3.5 h-3.5" />
+                    ) : (
+                      <Moon className="w-3.5 h-3.5" />
+                    )}
+                    {mode === "dark" ? "Light mode" : "Dark mode"}
                   </button>
                 </div>
               )}
@@ -3825,594 +1301,104 @@ export default function App() {
         </header>
 
         {/* scrollable content */}
-        <main className="flex-1 overflow-y-auto p-3 sm:p-6">
+        <main className="flex-1 overflow-y-auto px-3 pt-4 pb-28 sm:px-8 sm:pt-8 md:pb-8">
+          <div className="mx-auto w-full max-w-6xl">
           {/* ─── DASHBOARD ─── */}
           {activeTab === "dashboard" && (
-            <div className="space-y-5">
-              {/* progress */}
-              <div className="bg-card border border-border rounded-xl p-3 sm:p-5">
-                <div className="flex flex-col md:flex-row md:items-end gap-5">
-                  <div className="flex-1">
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
-                      Total Intake · Today
-                    </p>
-                    <div className="flex items-baseline gap-2 mb-4">
-                      <Num className="text-4xl sm:text-5xl font-bold text-foreground">
-                        {todayTotal}
-                      </Num>
-                      <Num className="text-base text-muted-foreground">
-                        / {todayGoal} ml
-                      </Num>
-                    </div>
-                    <div className="h-2 rounded-full bg-muted overflow-hidden mb-1.5">
-                      <div
-                        className="h-full rounded-full bg-primary transition-all duration-500"
-                        style={{
-                          width: `${todayGoalPct}%`,
-                        }}
-                      />
-                    </div>
-                    <div className="flex justify-between text-xs text-muted-foreground">
-                      <Num>
-                        <span className="font-semibold text-foreground">
-                          {Math.round(todayGoalPct)}%
-                        </span>{" "}
-                        of daily goal
-                      </Num>
-                      <Num>
-                        <span className="font-semibold text-foreground">
-                          {Math.max(todayGoal - todayTotal, 0)} ml
-                        </span>{" "}
-                        remaining
-                      </Num>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 md:w-48 shrink-0 w-full md:w-auto">
-                    {[
-                      { l: "Drinks", v: todayDrinks.length },
-                      { l: "Since last", v: timeSinceLast },
-                      {
-                        l: "First",
-                        v: firstDrink ? firstDrink.time.slice(0, 5) : "—",
-                      },
-                      {
-                        l: "Last",
-                        v: lastDrink ? lastDrink.time.slice(0, 5) : "—",
-                      },
-                    ].map(({ l, v }) => (
-                      <div key={l} className="bg-muted rounded-lg px-3 py-2.5">
-                        <p className="text-xs text-muted-foreground mb-0.5">
-                          {l}
-                        </p>
-                        <Num className="text-sm font-semibold text-foreground">
-                          {v}
-                        </Num>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {todayByType.length > 0 && (
-                  <div className="mt-4 pt-4 border-t border-border flex flex-wrap gap-2">
-                    {todayByType.map(({ dt, amount }) => (
-                      <div
-                        key={dt}
-                        className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-border text-sm"
-                      >
-                        <DrinkDot
-                          type={dt}
-                          isDark={isDark}
-                          drinks={allDrinks}
-                        />
-                        <span className="text-foreground font-medium">
-                          {allDrinks[dt]?.label ?? dt}
-                        </span>
-                        <Num className="text-muted-foreground">{amount} ml</Num>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* stat row */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <StatCard
-                  label="Total today"
-                  value={`${todayTotal} ml`}
-                  sub={`${todayDrinks.length} entries`}
-                />
-                <StatCard
-                  label="Avg interval today"
-                  value={formatMinutesAsDuration(todayAvgConsumptionMinutes)}
-                  sub={
-                    todayAvgConsumptionMinutes === null
-                      ? "Need at least 2 drink entries"
-                      : `${todayDrinks.length} drink entries today`
-                  }
-                />
-                <StatCard
-                  label="Reminder every"
-                  value={`${appState.reminderInterval} min`}
-                  sub={appState.reminderEnabled ? "Active" : "Paused"}
-                />
-                <StatCard
-                  label="Reminders today"
-                  value={String(reminderRecs.length)}
-                  sub={`${reminderRecs.filter((r) => r.type === "drink").length} done · ${reminderRecs.filter((r) => r.type === "snooze").length} snoozed · ${reminderRecs.filter((r) => r.type === "skip").length} skipped`}
-                />
-              </div>
-
-              {/* 7-day chart */}
-              <div className="bg-card border border-border rounded-xl p-5">
-                <div className="flex items-start justify-between mb-3">
-                  <div>
-                    <p className="font-semibold text-foreground text-sm">
-                      Last 7 Days — All Beverages
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      Daily intake per drink type
-                    </p>
-                  </div>
-                  <DrinkLegend
-                    data={dailyData}
-                    drinkKeys={allDrinkKeys}
-                    drinks={allDrinks}
-                    isDark={isDark}
-                  />
-                </div>
-                <DrinkOverlayAreaChart
-                  data={dailyData}
-                  drinkKeys={allDrinkKeys}
-                  drinks={allDrinks}
-                  isDark={isDark}
-                  goalLine={todayGoal}
-                />
-                <p className="text-xs text-muted-foreground mt-2">
-                  Dashed line = today's goal ({todayGoal} ml)
-                </p>
-              </div>
-
-              <div className="bg-card border border-border rounded-xl p-5">
-                <div className="flex items-start justify-between mb-3">
-                  <div>
-                    <p className="font-semibold text-foreground text-sm">
-                      Average Consumption Interval — Last 7 Days
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      Average minutes between consecutive drink entries per day
-                    </p>
-                  </div>
-                </div>
-                <AvgConsumptionIntervalChart
-                  data={avgIntervalDailyData}
-                  isDark={isDark}
-                />
-              </div>
-            </div>
+            <DashboardPage
+              lastDrinkAny={lastDrinkAny}
+              onRepeatLast={handleRepeatLast}
+              onRecord={() => setShowRecord(true)}
+              currentStreak={currentStreak}
+              celebrating={celebrating}
+              allDrinkKeys={allDrinkKeys}
+              allDrinks={allDrinks}
+              appState={appState}
+              avgIntervalDailyData={avgIntervalDailyData}
+              dailyData={dailyData}
+              firstDrink={firstDrink}
+              isDark={isDark}
+              lastDrink={lastDrink}
+              pct={pct}
+              reminderRecs={reminderRecs}
+              timeSinceLast={timeSinceLast}
+              today={today}
+              todayAvgConsumptionMinutes={todayAvgConsumptionMinutes}
+              todayByType={todayByType}
+              todayDrinks={todayDrinks}
+              todayGoal={todayGoal}
+              todayGoalPct={todayGoalPct}
+              todayTotal={todayTotal}
+            />
           )}
 
           {/* ─── HISTORY ─── */}
           {activeTab === "history" && (
-            <div className="space-y-4">
-              <div className="flex flex-col gap-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <h2 className="font-semibold text-foreground text-md">
-                      Drink History
-                    </h2>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {rangedRecords.length} records in selected range
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-3">
-                    {allDrinkKeys.map((dt) => {
-                      const cnt = rangedRecords.filter(
-                        (r) => r.type === "drink" && r.drinkType === dt,
-                      ).length;
-                      if (!cnt) return null;
-                      return (
-                        <span
-                          key={dt}
-                          className="flex items-center gap-1.5 text-xs text-muted-foreground"
-                        >
-                          <DrinkDot
-                            type={dt}
-                            isDark={isDark}
-                            drinks={allDrinks}
-                          />{" "}
-                          {(allDrinks[dt]?.label ?? dt) + " ×" + cnt}
-                        </span>
-                      );
-                    })}
-                  </div>
-                </div>
-                <DateRangeFilter
-                  preset={dateRangePreset}
-                  start={dateRangeStart}
-                  end={dateRangeEnd}
-                  onPresetChange={handlePresetChange}
-                  onStartChange={handleRangeStartChange}
-                  onEndChange={handleRangeEndChange}
-                />
-              </div>
-
-              {rangedRecords.length === 0 ? (
-                <div className="bg-card border border-border rounded-xl p-12 text-center">
-                  <p className="text-muted-foreground text-sm">
-                    No records for this date range.
-                  </p>
-                </div>
-              ) : (
-                (() => {
-                  const grouped: Record<string, HydrationRecord[]> = {};
-                  rangedRecords.forEach((r) => {
-                    if (!grouped[r.date]) grouped[r.date] = [];
-                    grouped[r.date].push(r);
-                  });
-                  return (
-                    <div className="space-y-3">
-                      {Object.entries(grouped).map(([date, recs]) => {
-                        const dayWater = recs
-                          .filter(
-                            (r) =>
-                              r.type === "drink" && r.drinkType === "water",
-                          )
-                          .reduce((s, r) => s + r.amount, 0);
-                        const dayTotal = recs
-                          .filter((r) => r.type === "drink")
-                          .reduce((s, r) => s + r.amount, 0);
-                        const isExpanded = expandedHistoryDates.has(date);
-                        return (
-                          <div
-                            key={date}
-                            className="bg-card border border-border rounded-xl overflow-hidden"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => toggleHistoryDate(date)}
-                              className="w-full px-3 sm:px-4 py-3 bg-muted-foreground/40 border-b border-border flex flex-col md:flex-row md:items-center justify-between gap-2 md:gap-4 text-left hover:bg-muted-foreground/50 transition-colors"
-                            >
-                              <div className="flex items-center gap-3 min-w-0">
-                                {isExpanded ? (
-                                  <ChevronDown className="w-4 h-4 shrink-0 text-muted-foreground" />
-                                ) : (
-                                  <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" />
-                                )}
-
-                                <div className="min-w-0">
-                                  <div className="text-sm font-semibold text-foreground">
-                                    {new Date(
-                                      date + "T12:00:00",
-                                    ).toLocaleDateString("en-US", {
-                                      weekday: "long",
-                                      month: "short",
-                                      day: "numeric",
-                                    })}
-
-                                    {date === today && (
-                                      <span className="text-[11px] text-primary font-medium ml-1">
-                                        Today
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-2 text-xs text-secondary-foreground">
-                                <span className="inline-flex items-center gap-1">
-                                  <Droplet className="w-3.5 h-3.5 text-primary" />
-                                  <Num>{dayWater} ml</Num>
-                                </span>
-
-                                {dayTotal !== dayWater && (
-                                  <Num>Total {dayTotal} ml</Num>
-                                )}
-
-                                <span>
-                                  {
-                                    recs.filter((r) => r.type === "drink")
-                                      .length
-                                  }{" "}
-                                  drinks
-                                </span>
-                              </div>
-                            </button>
-                            {isExpanded && (
-                              <div className="divide-y divide-border">
-                                {recs.map((r) => {
-                                  if (r.type === "drink") {
-                                    const d =
-                                      allDrinks[r.drinkType] ?? DRINKS.water;
-                                    const isDeleting = deletingId === r.id;
-                                    return (
-                                      <div key={r.id}>
-                                        <div className="flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-3 group hover:bg-muted/40 transition-colors">
-                                          <DrinkDot
-                                            type={r.drinkType}
-                                            isDark={isDark}
-                                            drinks={allDrinks}
-                                          />
-                                          <div className="flex-1 flex items-center gap-2 min-w-0">
-                                            <span className="text-sm font-medium text-secondary-foreground">
-                                              {d.label}
-                                            </span>
-                                            {r.source === "manual" && (
-                                              <span className="text-xs text-muted-foreground border border-border rounded px-1.5 py-0.5 shrink-0">
-                                                manual
-                                              </span>
-                                            )}
-                                          </div>
-                                          <Num
-                                            className="text-sm font-semibold shrink-0"
-                                            style={{
-                                              color: isDark
-                                                ? d.colorDark
-                                                : d.colorLight,
-                                            }}
-                                          >
-                                            +{r.amount} ml
-                                          </Num>
-                                          <Num className="text-xs text-muted-foreground w-10 text-right shrink-0 hidden sm:block">
-                                            {r.time.slice(0, 5)}
-                                          </Num>
-                                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                                            <button
-                                              onClick={() => {
-                                                setEditingRecord(r);
-                                                setShowRecord(true);
-                                              }}
-                                              title="Edit record"
-                                              className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-                                            >
-                                              <Pencil className="w-3.5 h-3.5" />
-                                            </button>
-                                            <button
-                                              onClick={() =>
-                                                setDeletingId(r.id)
-                                              }
-                                              title="Delete record"
-                                              className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-destructive transition-colors"
-                                            >
-                                              <Trash2 className="w-3.5 h-3.5" />
-                                            </button>
-                                          </div>
-                                        </div>
-                                        {isDeleting && (
-                                          <div className="mx-4 mb-3 px-3 py-2.5 rounded-lg bg-destructive/10 border border-destructive/20 flex items-center justify-between gap-3">
-                                            <p className="text-xs text-foreground">
-                                              Delete this record permanently?
-                                            </p>
-                                            <div className="flex items-center gap-2 shrink-0">
-                                              <button
-                                                onClick={() =>
-                                                  handleDeleteRecord(r.id)
-                                                }
-                                                className="px-3 py-1 rounded-md bg-destructive text-destructive-foreground text-xs font-semibold hover:opacity-90 transition-opacity"
-                                              >
-                                                Delete
-                                              </button>
-                                              <button
-                                                onClick={() =>
-                                                  setDeletingId(null)
-                                                }
-                                                className="px-3 py-1 rounded-md border border-border text-xs font-medium text-foreground hover:bg-muted transition-colors"
-                                              >
-                                                Cancel
-                                              </button>
-                                            </div>
-                                          </div>
-                                        )}
-                                      </div>
-                                    );
-                                  }
-                                  const label =
-                                    r.type === "snooze"
-                                      ? `Snoozed${r.snoozeDuration ? ` ${Number(r.snoozeDuration).toFixed(2)}m` : ""}`
-                                      : "Skipped";
-                                  return (
-                                    <div
-                                      key={r.id}
-                                      className="flex items-center gap-3 px-4 py-2.5 opacity-80"
-                                    >
-                                      <span className="w-2.5 h-2.5 rounded-full bg-border shrink-0" />
-                                      <span className="text-sm text-muted-foreground flex-1">
-                                        {label}
-                                      </span>
-                                      <Num className="text-xs text-muted-foreground">
-                                        {r.time.slice(0, 5)}
-                                      </Num>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })()
-              )}
-            </div>
+            <HistoryPage
+              goalForDate={(date: string) => getGoalForDate(appState, date)}
+              allDrinkKeys={allDrinkKeys}
+              allDrinks={allDrinks}
+              dateRangeEnd={dateRangeEnd}
+              dateRangePreset={dateRangePreset}
+              dateRangeStart={dateRangeStart}
+              deletingId={deletingId}
+              expandedHistoryDates={expandedHistoryDates}
+              handleDeleteRecord={handleDeleteRecord}
+              handlePresetChange={handlePresetChange}
+              handleRangeEndChange={handleRangeEndChange}
+              handleRangeStartChange={handleRangeStartChange}
+              isDark={isDark}
+              rangedRecords={rangedRecords}
+              setDeletingId={setDeletingId}
+              setEditingRecord={setEditingRecord}
+              setShowRecord={setShowRecord}
+              today={today}
+              toggleHistoryDate={toggleHistoryDate}
+            />
           )}
 
           {/* ─── TRENDS ─── */}
           {activeTab === "trends" && (
-            <div className="space-y-5">
-              <div className="flex flex-col gap-3">
-                <div>
-                  <h2 className="font-semibold text-foreground text-md">
-                    Trends
-                  </h2>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    All beverages tracked over time
-                  </p>
-                </div>
-                <DateRangeFilter
-                  preset={dateRangePreset}
-                  start={dateRangeStart}
-                  end={dateRangeEnd}
-                  onPresetChange={handlePresetChange}
-                  onStartChange={handleRangeStartChange}
-                  onEndChange={handleRangeEndChange}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <StatCard
-                  label="Water"
-                  value={`${((rangedByType.find((x) => x.dt === "water")?.amount ?? 0) / 1000).toFixed(2)} L`}
-                />
-                <StatCard
-                  label="Total beverages"
-                  value={`${(rangedTotal / 1000).toFixed(2)} L`}
-                  sub={`${rangedRecords.filter((r) => r.type === "drink").length} entries`}
-                />
-                <StatCard
-                  label="Reminders"
-                  value={String(
-                    rangedRecords.filter((r) => r.source === "reminder").length,
-                  )}
-                  sub={`${rangedRecords.filter((r) => r.type === "snooze").length} snoozed · ${rangedRecords.filter((r) => r.type === "skip").length} skipped`}
-                />
-                <StatCard
-                  label="Manual entries"
-                  value={String(
-                    rangedRecords.filter(
-                      (r) => r.type === "drink" && r.source === "manual",
-                    ).length,
-                  )}
-                />
-              </div>
-
-              {/* primary chart — daily or monthly depending on range */}
-              <div className="bg-card border border-border rounded-xl p-5">
-                <div className="flex items-start justify-between mb-3">
-                  <div>
-                    <p className="font-semibold text-foreground text-sm">
-                      All Beverages
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {trendsUseDaily ? "Daily" : "Monthly"} totals · dashed
-                      line = water goal
-                    </p>
-                  </div>
-                  <DrinkLegend
-                    data={trendsChartData}
-                    drinkKeys={allDrinkKeys}
-                    drinks={allDrinks}
-                    isDark={isDark}
-                  />
-                </div>
-                {trendsUseDaily ? (
-                  <DrinkGroupedBarChart
-                    data={trendsChartData}
-                    drinkKeys={allDrinkKeys}
-                    drinks={allDrinks}
-                    isDark={isDark}
-                    height={220}
-                    goalLine={todayGoal}
-                  />
-                ) : (
-                  <DrinkLineChart
-                    data={trendsChartData}
-                    drinkKeys={allDrinkKeys}
-                    drinks={allDrinks}
-                    isDark={isDark}
-                    height={220}
-                  />
-                )}
-              </div>
-
-              {/* avg interval chart — only meaningful for daily granularity */}
-              {trendsUseDaily && trendsAvgIntervalData.length > 0 && (
-                <div className="bg-card border border-border rounded-xl p-5">
-                  <div className="flex items-start justify-between mb-3">
-                    <div>
-                      <p className="font-semibold text-foreground text-sm">
-                        Average Consumption Interval
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        Average minutes between consecutive drink entries per
-                        day
-                      </p>
-                    </div>
-                  </div>
-                  <AvgConsumptionIntervalChart
-                    data={trendsAvgIntervalData}
-                    isDark={isDark}
-                  />
-                </div>
-              )}
-
-              {/* breakdown table */}
-              <div className="bg-card border border-border rounded-xl overflow-hidden">
-                <div className="px-5 py-4 border-b border-border">
-                  <p className="font-semibold text-foreground text-sm">
-                    Beverage Breakdown
-                  </p>
-                </div>
-                <div className="divide-y divide-border">
-                  {rangedByType.map(({ dt, amount }) => {
-                    const share =
-                      rangedTotal > 0 ? (amount / rangedTotal) * 100 : 0;
-                    return (
-                      <div
-                        key={dt}
-                        className="px-5 py-3.5 flex items-center gap-4"
-                      >
-                        <DrinkDot
-                          type={dt}
-                          isDark={isDark}
-                          drinks={allDrinks}
-                        />
-                        <span className="text-sm font-medium text-foreground w-14">
-                          {allDrinks[dt]?.label ?? dt}
-                        </span>
-                        <div className="flex-1 h-1.5 rounded-full bg-muted/50 overflow-hidden">
-                          <div
-                            className="h-full rounded-full"
-                            style={{
-                              width: `${share}%`,
-                              background: isDark
-                                ? allDrinks[dt].colorDark
-                                : allDrinks[dt].colorLight,
-                            }}
-                          />
-                        </div>
-                        <Num className="text-sm text-foreground font-medium w-20 text-right">
-                          {amount >= 1000
-                            ? `${(amount / 1000).toFixed(2)} L`
-                            : `${amount} ml`}
-                        </Num>
-                        <Num className="text-xs text-muted-foreground w-8 text-right">
-                          {Math.round(share)}%
-                        </Num>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
+            <TrendsPage
+              currentStreak={currentStreak}
+              bestStreak={bestStreak}
+              allDrinkKeys={allDrinkKeys}
+              allDrinks={allDrinks}
+              dateRangeEnd={dateRangeEnd}
+              dateRangePreset={dateRangePreset}
+              dateRangeStart={dateRangeStart}
+              handlePresetChange={handlePresetChange}
+              handleRangeEndChange={handleRangeEndChange}
+              handleRangeStartChange={handleRangeStartChange}
+              isDark={isDark}
+              rangedByType={rangedByType}
+              rangedRecords={rangedRecords}
+              rangedTotal={rangedTotal}
+              todayGoal={todayGoal}
+              trendsAvgIntervalData={trendsAvgIntervalData}
+              trendsChartData={trendsChartData}
+              trendsUseDaily={trendsUseDaily}
+            />
           )}
 
           {/* ─── SETTINGS ─── */}
           {activeTab === "settings" && (
             <SettingsPage
               state={appState}
+              drinks={allDrinks}
+              syncStatus={syncStatus}
+              keyConfigured={keyConfigured}
+              pendingCount={pendingCount}
+              onSyncKeyChange={handleSyncKeyChange}
+              onSyncNow={handleBackup}
               onTestReminder={() => {
                 const s = appStateRef.current;
-                const todayDate = new Date().toISOString().slice(0, 10);
-                const todayWater = s.records
-                  .filter(
-                    (r) =>
-                      r.date === todayDate &&
-                      r.type === "drink" &&
-                      r.drinkType === "water",
-                  )
+                const todayDate = todayStr();
+                const todayTotalAmount = s.records
+                  .filter((r) => r.date === todayDate && r.type === "drink")
                   .reduce((sum, r) => sum + r.amount, 0);
                 const goal = getGoalForDate(s, todayDate);
-                void fireNativeNotification(todayWater, goal, {
+                void fireNativeNotification(todayTotalAmount, goal, {
                   drinkAmount: s.notificationQuickDrinkAmount,
                   snoozeMinutes: s.notificationQuickSnoozeMinutes,
                 });
@@ -4422,6 +1408,7 @@ export default function App() {
               isSaving={loadingAction === "settings"}
             />
           )}
+        </div>
         </main>
       </div>
 
@@ -4435,6 +1422,7 @@ export default function App() {
           }}
           drinks={allDrinks}
           drinkKeys={allDrinkKeys}
+          amountPresets={appState.amountPresets}
           initialValues={
             editingRecord
               ? {
@@ -4452,11 +1440,25 @@ export default function App() {
           onSnooze={handleSnooze}
           onSkip={handleSkip}
           snoozeDurations={appState.snoozeDurations}
-          todayWater={todayWater}
+          todayTotal={todayTotal}
           dailyGoal={todayGoal}
+          amountPresets={appState.amountPresets}
         />
       )}
-      <Toaster position="bottom-right" richColors />
+
+      {showOnboarding && (
+        <OnboardingModal
+          defaults={appState}
+          onFinish={handleOnboardingFinish}
+          onSkip={handleOnboardingSkip}
+        />
+      )}
+
+      <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
+      <Toaster
+        position={isNarrow ? "top-center" : "bottom-right"}
+        richColors
+      />
     </div>
   );
 }

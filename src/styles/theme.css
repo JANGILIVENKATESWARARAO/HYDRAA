@@ -1,92 +1,120 @@
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Hydraa "Still Water" theme.
+ * Cool porcelain in light mode, deep-sea ink in dark mode.
+ * One aqua-blue brand colour in both modes, so the app always reads as water.
+ */
 :root {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-size: 16px;
-  --background: #f6f6f6;
-  --foreground: #111111;
-  --card: #ffffff;
-  --card-foreground: #111111;
-  --popover: #ffffff;
-  --popover-foreground: #111111;
-  --primary: #0284c7;
-  --primary-foreground: #ffffff;
-  --secondary: #e1e1e1;
-  --secondary-foreground: #111111;
-  --muted: #e1e1e1;
-  --muted-foreground: #7c7c7c;
-  --accent: #0ea5e9;
-  --accent-foreground: #ffffff;
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
-  --border: #e1e1e1;
-  --input: #ffffff;
-  --input-background: #f6f6f6;
-  --switch-background: #7c7c7c;
+  --background: oklch(0.975 0.006 230);
+  --foreground: oklch(0.22 0.03 250);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.22 0.03 250);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.22 0.03 250);
+  --primary: oklch(0.56 0.15 240);
+  --primary-foreground: oklch(0.99 0.005 230);
+  --secondary: oklch(0.94 0.012 230);
+  --secondary-foreground: oklch(0.3 0.03 250);
+  --muted: oklch(0.95 0.01 230);
+  --muted-foreground: oklch(0.52 0.025 245);
+  --accent: oklch(0.93 0.03 225);
+  --accent-foreground: oklch(0.3 0.08 240);
+  --destructive: oklch(0.58 0.2 25);
+  --destructive-foreground: oklch(0.99 0 0);
+  --border: oklch(0.91 0.012 235);
+  --input: oklch(1 0 0);
+  --input-background: oklch(0.965 0.008 230);
+  --switch-background: oklch(0.82 0.015 240);
   --font-weight-medium: 500;
   --font-weight-normal: 400;
-  --ring: #7dd3fc;
-  --chart-1: #0ea5e9;
-  --chart-2: #d97706;
-  --chart-3: #16a34a;
-  --chart-4: #dc2626;
-  --chart-5: #ea580c;
-  --radius: 0.75rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: #030213;
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --ring: oklch(0.7 0.12 230);
+  --chart-1: oklch(0.6 0.14 235);
+  --chart-2: oklch(0.7 0.14 70);
+  --chart-3: oklch(0.62 0.13 160);
+  --chart-4: oklch(0.6 0.19 20);
+  --chart-5: oklch(0.65 0.15 300);
+  --radius: 1rem;
+  --sidebar: oklch(0.985 0.005 230);
+  --sidebar-foreground: oklch(0.22 0.03 250);
+  --sidebar-primary: oklch(0.56 0.15 240);
+  --sidebar-primary-foreground: oklch(0.99 0.005 230);
+  --sidebar-accent: oklch(0.95 0.015 230);
+  --sidebar-accent-foreground: oklch(0.25 0.03 250);
+  --sidebar-border: oklch(0.91 0.012 235);
+  --sidebar-ring: oklch(0.7 0.12 230);
+
+  /* Hydraa extras */
+  --water: oklch(0.62 0.14 232);
+  --water-deep: oklch(0.5 0.15 245);
+  --water-foam: oklch(0.86 0.07 220);
+  --glass: oklch(0.96 0.015 225);
+  --hydraa-shadow-card:
+    0 1px 2px oklch(0.3 0.04 250 / 0.06), 0 8px 24px -12px oklch(0.3 0.06 245 / 0.14);
+  --hydraa-shadow-pop:
+    0 1px 2px oklch(0.2 0.04 250 / 0.1), 0 24px 48px -16px oklch(0.25 0.07 245 / 0.28);
+  --hairline: oklch(0.3 0.04 250 / 0.08);
+  --header-glass: oklch(0.985 0.005 230 / 0.78);
 }
 
 .dark {
-  --background: #18181b;
-  --foreground: #f0f0f0;
+  --background: oklch(0.165 0.02 250);
+  --foreground: oklch(0.95 0.008 230);
 
-  --card: #232327;
-  --card-foreground: #ebebeb;
+  --card: oklch(0.205 0.022 250);
+  --card-foreground: oklch(0.95 0.008 230);
 
-  --popover: #232327;
-  --popover-foreground: #ebebeb;
+  --popover: oklch(0.225 0.024 250);
+  --popover-foreground: oklch(0.95 0.008 230);
 
-  --primary: #10b981;
-  --primary-foreground: #052e16;
+  --primary: oklch(0.8 0.12 220);
+  --primary-foreground: oklch(0.2 0.05 245);
 
-  --secondary: #2d2d32;
-  --secondary-foreground: #d1d1d6;
+  --secondary: oklch(0.26 0.024 250);
+  --secondary-foreground: oklch(0.86 0.015 235);
 
-  --muted: #2d2d32;
-  --muted-foreground: #909095;
+  --muted: oklch(0.25 0.022 250);
+  --muted-foreground: oklch(0.68 0.025 240);
 
-  --accent: #34d399;
-  --accent-foreground: #052e16;
+  --accent: oklch(0.29 0.04 240);
+  --accent-foreground: oklch(0.92 0.03 225);
 
-  --destructive: #f87171;
-  --destructive-foreground: #fff8f9;
+  --destructive: oklch(0.7 0.17 22);
+  --destructive-foreground: oklch(0.18 0.03 20);
 
-  --border: #3d3d42;
-  --input: #232327;
-  --input-background: #232327;
-  --switch-background: #52525b;
-  --ring: #34d399;
+  --border: oklch(0.3 0.024 250);
+  --input: oklch(0.205 0.022 250);
+  --input-background: oklch(0.185 0.02 250);
+  --switch-background: oklch(0.36 0.025 250);
+  --ring: oklch(0.8 0.12 220);
 
-  --chart-1: #10b981;
-  --chart-2: #38bdf8;
-  --chart-3: #f59e0b;
-  --chart-4: #f87171;
-  --chart-5: #a78bfa;
+  --chart-1: oklch(0.8 0.12 220);
+  --chart-2: oklch(0.8 0.13 75);
+  --chart-3: oklch(0.78 0.13 160);
+  --chart-4: oklch(0.72 0.16 20);
+  --chart-5: oklch(0.75 0.13 300);
 
-  --sidebar: #141417;
-  --sidebar-foreground: #ebebeb;
-  --sidebar-primary: #10b981;
-  --sidebar-primary-foreground: #052e16;
-  --sidebar-accent: #2d2d32;
-  --sidebar-accent-foreground: #ebebeb;
-  --sidebar-border: #3d3d42;
-  --sidebar-ring: #34d399;
+  --sidebar: oklch(0.18 0.021 250);
+  --sidebar-foreground: oklch(0.95 0.008 230);
+  --sidebar-primary: oklch(0.8 0.12 220);
+  --sidebar-primary-foreground: oklch(0.2 0.05 245);
+  --sidebar-accent: oklch(0.25 0.024 250);
+  --sidebar-accent-foreground: oklch(0.95 0.008 230);
+  --sidebar-border: oklch(0.28 0.022 250);
+  --sidebar-ring: oklch(0.8 0.12 220);
+
+  --water: oklch(0.72 0.13 225);
+  --water-deep: oklch(0.52 0.13 240);
+  --water-foam: oklch(0.88 0.08 215);
+  --glass: oklch(0.24 0.03 245);
+  --hydraa-shadow-card:
+    0 0 0 1px oklch(1 0 0 / 0.04), 0 12px 32px -16px oklch(0 0 0 / 0.6);
+  --hydraa-shadow-pop:
+    0 0 0 1px oklch(1 0 0 / 0.06), 0 32px 64px -24px oklch(0 0 0 / 0.75);
+  --hairline: oklch(1 0 0 / 0.06);
+  --header-glass: oklch(0.165 0.02 250 / 0.72);
 }
 
 @theme inline {
@@ -128,6 +156,14 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-water: var(--water);
+  --color-water-deep: var(--water-deep);
+  --color-water-foam: var(--water-foam);
+  --color-glass: var(--glass);
+  --color-hairline: var(--hairline);
+  --color-header-glass: var(--header-glass);
+  --shadow-card: var(--hydraa-shadow-card);
+  --shadow-pop: var(--hydraa-shadow-pop);
 }
 
 @layer base {
@@ -138,6 +174,44 @@
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 28%, transparent);
+  }
+
+  /* Everything you can press reacts: a small, springy press. */
+  button {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+    transition-duration: 160ms;
+    transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.97);
+  }
+
+  input[type="date"],
+  input[type="datetime-local"] {
+    color-scheme: light;
+  }
+
+  .dark input[type="date"],
+  .dark input[type="datetime-local"] {
+    color-scheme: dark;
+  }
+
+  input[type="range"] {
+    accent-color: var(--primary);
+  }
+
+  /* Calm scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--muted-foreground) 35%, transparent) transparent;
   }
 
   /**
@@ -189,5 +263,112 @@
     font-size: var(--text-base);
     font-weight: var(--font-weight-normal);
     line-height: 1.5;
+  }
+}
+
+/* ─── Hydraa motion ───────────────────────────────────────────────────────── */
+
+@keyframes hydraa-wave {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@keyframes hydraa-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes hydraa-ripple {
+  0% { transform: scale(0.6); opacity: 0.55; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+
+@keyframes hydraa-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes hydraa-pulse-dot {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--primary) 45%, transparent); }
+  50% { box-shadow: 0 0 0 5px color-mix(in oklch, var(--primary) 0%, transparent); }
+}
+
+@layer components {
+  /* The water vessel: the liquid level is the share of today's goal. */
+  .hydraa-vessel {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: radial-gradient(120% 90% at 30% 15%, color-mix(in oklch, var(--card) 70%, var(--glass)) 0%, var(--glass) 70%);
+    box-shadow:
+      inset 0 0 0 1px var(--hairline),
+      inset 0 10px 24px -12px oklch(0 0 0 / 0.18),
+      0 1px 0 oklch(1 0 0 / 0.5);
+  }
+
+  .hydraa-liquid {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    background: linear-gradient(180deg, var(--water) 0%, var(--water-deep) 100%);
+    transition: height 900ms cubic-bezier(0.22, 1.2, 0.36, 1);
+  }
+
+  .hydraa-wave {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% - 1px);
+    width: 200%;
+    height: 14px;
+    animation: hydraa-wave 7s linear infinite;
+  }
+
+  .hydraa-wave--back {
+    bottom: calc(100% - 3px);
+    opacity: 0.45;
+    animation-duration: 11s;
+    animation-direction: reverse;
+  }
+
+  .hydraa-bubble {
+    position: absolute;
+    border-radius: 9999px;
+    background: oklch(1 0 0 / 0.35);
+    animation: hydraa-bob 3.6s ease-in-out infinite;
+  }
+
+  .hydraa-ripple {
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    border: 1.5px solid var(--primary);
+    animation: hydraa-ripple 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+  }
+
+  .hydraa-live-dot {
+    animation: hydraa-pulse-dot 2.4s ease-in-out infinite;
+  }
+
+  .hydraa-rise {
+    animation: hydraa-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hydraa-wave,
+  .hydraa-bubble,
+  .hydraa-ripple,
+  .hydraa-live-dot,
+  .hydraa-rise {
+    animation: none !important;
+  }
+
+  .hydraa-liquid {
+    transition: none;
+  }
+
+  button:not(:disabled):active {
+    transform: none;
   }
 }
