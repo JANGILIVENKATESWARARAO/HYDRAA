@@ -12,11 +12,17 @@ export function normalizeSoundChoice(value: unknown): string {
     : getDefaultSoundChoice();
 }
 
+/**
+ * The goal for a date is the latest goal set on or before that date,
+ * so a new goal carries forward until you change it again.
+ */
 export function getGoalForDate(state: AppState, date: string): number {
-  return (
-    (state.dailyGoals ?? []).find((g) => g.date === date)?.goal ??
-    state.dailyGoal
-  );
+  let best: { date: string; goal: number } | undefined;
+  for (const g of state.dailyGoals ?? []) {
+    if (!g?.date || !(g.goal > 0) || g.date > date) continue;
+    if (!best || g.date > best.date) best = g;
+  }
+  return best?.goal ?? state.dailyGoal;
 }
 
 export function getDefaultState(): AppState {

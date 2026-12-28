@@ -40,3 +40,20 @@ export function formatMinutesAsDuration(minutes: number | null) {
   if (h <= 0) return `${m}m`;
   return `${h}h ${m}m`;
 }
+
+/** Y-axis label: "750 ml" or "2.5 L". */
+export function formatMlTick(value: number): string {
+  if (!Number.isFinite(value)) return "";
+  if (Math.abs(value) >= 1000) {
+    const litres = value / 1000;
+    return `${Number.isInteger(litres) ? litres : litres.toFixed(1)} L`;
+  }
+  return `${Math.round(value)} ml`;
+}
+
+/** Rounds an axis maximum up to a tidy step (100, 250 or 500 ml). */
+export function niceCeil(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 100;
+  const step = value <= 500 ? 100 : value <= 2000 ? 250 : 500;
+  return Math.ceil(value / step) * step;
+}
