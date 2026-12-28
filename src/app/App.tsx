@@ -18,7 +18,7 @@ import { getAllDrinks } from "./lib/drinks";
 import { downloadBlob, extractParts, formatAgo, greetingForHour, todayStr } from "./lib/format";
 import { REMINDER_NOTIFICATION_EVENT, type ReminderNotificationAction, fireNativeNotification, normalizeNotificationQuickDrinkAmount, normalizeNotificationQuickSnoozeMinutes, requestNotificationPermission } from "./lib/notifications";
 import { isInQuietHours, msUntilQuietEnd } from "./lib/quietHours";
-import { startReminderSound, stopReminderSound } from "./lib/sound";
+import { installSoundUnlock, onSoundBlocked, playTestSound, preloadSound, startReminderSound, stopReminderSound } from "./lib/sound";
 import { ensureUniqueRecordIds, getDefaultState, getGoalForDate, mergeDefaults } from "./lib/state";
 import { getBestStreak, getCurrentStreak } from "./lib/stats";
 import { type RemoteState, SyncAuthError, type SyncOp, type SyncStatus, applyOps, classifySyncError, compactQueue, diffStates, fetchRemoteState, fetchWorkbookXml, loadCache, loadQueue, newRecordId, pushOps, saveCache, saveQueue, setSyncKey, syncErrorMessage } from "./lib/sync";
@@ -378,6 +378,35 @@ export default function App() {
       if (countdownRef.current) clearInterval(countdownRef.current);
     };
   }, [snoozeTimer]);
+
+  // Turn sound on with the first click/tap, and warn if the browser blocks it.
+  useEffect(() => {
+    const removeUnlock = installSoundUnlock(
+      () => appStateRef.current.soundChoice,
+    );
+    const removeBlocked = onSoundBlocked(() => {
+      toast.warning("Your browser blocked the reminder sound.", {
+        id: "hydraa-sound-blocked",
+        description: "Click once anywhere in Hydraa to turn sound on.",
+        duration: 10000,
+        action: {
+          label: "Turn on sound",
+          onClick: () => {
+            const s = appStateRef.current;
+            playTestSound(s.soundChoice, s.soundVolume);
+          },
+        },
+      });
+    });
+    return () => {
+      removeUnlock();
+      removeBlocked();
+    };
+  }, []);
+
+  useEffect(() => {
+    preloadSound(appState.soundChoice);
+  }, [appState.soundChoice]);
 
   // Play/stop sound when reminder modal shows/hides
   useEffect(() => {
