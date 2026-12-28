@@ -134,6 +134,13 @@ export function DrinkAreaChart({
             strokeDasharray="4 3"
             strokeWidth={1.5}
             ifOverflow="visible"
+            label={{
+              value: "Goal",
+              position: "insideTopRight",
+              fill: isDark ? "#7dd3fc" : "#0369a1",
+              fontSize: 11,
+              fontWeight: 600,
+            }}
           />
         )}
         {drinkKeys.map((dt) => {
@@ -229,6 +236,13 @@ export function DrinkOverlayAreaChart({
             strokeDasharray="4 3"
             strokeWidth={1.5}
             ifOverflow="visible"
+            label={{
+              value: "Goal",
+              position: "insideTopRight",
+              fill: isDark ? "#7dd3fc" : "#0369a1",
+              fontSize: 11,
+              fontWeight: 600,
+            }}
           />
         )}
         {/* no stackId — each area fills independently from zero */}
@@ -326,6 +340,13 @@ export function DrinkGroupedBarChart({
             strokeDasharray="4 3"
             strokeWidth={1.5}
             ifOverflow="visible"
+            label={{
+              value: "Goal",
+              position: "insideTopRight",
+              fill: isDark ? "#7dd3fc" : "#0369a1",
+              fontSize: 11,
+              fontWeight: 600,
+            }}
           />
         )}
         {activeDrinks.map((dt) => (

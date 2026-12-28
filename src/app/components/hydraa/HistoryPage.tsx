@@ -3,6 +3,7 @@ import { DateRangeFilter } from "./DateRangeFilter";
 import { DrinkDot, DrinkTypeIcon, Num } from "./primitives";
 import type { DateRangePreset } from "../../lib/dateRange";
 import { DRINKS } from "../../lib/drinks";
+import { formatSnoozeMinutes } from "../../lib/format";
 import type { DrinkConfig, HydrationRecord } from "../../lib/types";
 
 export interface HistoryPageProps {
@@ -297,7 +298,7 @@ export function HistoryPage({
                           }
                           const label =
                             r.type === "snooze"
-                              ? `Snoozed${r.snoozeDuration ? ` ${Number(r.snoozeDuration).toFixed(2)}m` : ""}`
+                              ? `Snoozed${r.snoozeDuration ? ` ${formatSnoozeMinutes(Number(r.snoozeDuration))}` : ""}`
                               : "Skipped";
                           return (
                             <div

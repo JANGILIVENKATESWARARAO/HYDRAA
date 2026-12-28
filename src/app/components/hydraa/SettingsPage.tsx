@@ -203,7 +203,7 @@ export function SettingsPage({
         <div className="bg-card border border-border rounded-3xl shadow-card divide-y divide-border">
           <div className="px-4 sm:px-5 py-4">
             <label className="block text-sm font-medium text-foreground mb-2">
-              Today's Water Goal
+              Daily Goal
             </label>
             <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
               <input

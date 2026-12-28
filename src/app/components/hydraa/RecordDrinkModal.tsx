@@ -131,7 +131,7 @@ export function RecordDrinkModal({
             <p className="text-xs font-medium text-muted-foreground mb-2.5">
               Amount
             </p>
-            <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 mb-2.5">
+            <div className="grid grid-cols-5 gap-2 mb-2.5">
               {amountPresets.map((ml) => {
                 const selected = preset === ml;
                 return (

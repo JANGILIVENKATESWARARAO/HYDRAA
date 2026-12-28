@@ -59,21 +59,21 @@ export function GoalCalendar({
 
   return (
     <div>
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="flex gap-1.5 sm:gap-2 pb-1 max-w-xl">
         <div className="grid grid-rows-7 gap-1 shrink-0 pr-1">
           {DAY_LABELS.map((label, i) => (
-            <span key={i} className="h-3.5 sm:h-4 text-[10px] leading-none text-muted-foreground flex items-center">
+            <span key={i} className="text-[10px] leading-none text-muted-foreground flex items-center">
               {label}
             </span>
           ))}
         </div>
         {weeks.map((col, w) => (
-          <div key={w} className="grid grid-rows-7 gap-1 shrink-0">
+          <div key={w} className="grid grid-rows-7 gap-1 flex-1 min-w-0">
             {col.map((day) => (
               <span
                 key={day.iso}
                 title={day.future ? "" : `${day.iso}: ${day.total} / ${day.goal} ml`}
-                className={`w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-[4px] ${shade(day.pct, day.future)} ${day.iso === todayIso ? "ring-2 ring-ring/60 ring-offset-1 ring-offset-card" : ""}`}
+                className={`w-full aspect-square rounded-[5px] ${shade(day.pct, day.future)} ${day.iso === todayIso ? "ring-2 ring-ring/60 ring-offset-1 ring-offset-card" : ""}`}
               />
             ))}
           </div>
