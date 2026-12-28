@@ -372,3 +372,11 @@
     transform: none;
   }
 }
+
+/* Scroll strips without a visible scrollbar (date presets on phones). */
+.hydraa-no-scrollbar {
+  scrollbar-width: none;
+}
+.hydraa-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
