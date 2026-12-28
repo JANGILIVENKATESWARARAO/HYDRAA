@@ -97,6 +97,9 @@ export async function sendOsNotification({
           tag: notificationId,
           requireInteraction: true,
           renotify: true,
+          // Ask the OS to play its notification sound (and vibrate on phones).
+          silent: false,
+          vibrate: [200, 100, 200],
           data: {
             kind: "hydraa-reminder",
             action: "hydraa-open-reminder",
@@ -104,7 +107,7 @@ export async function sendOsNotification({
           actions: allowReminderActions
             ? getReminderNotificationActions(drinkAmount, snoozeMinutes)
             : [],
-        });
+        } as NotificationOptions);
         return;
       }
     }
@@ -119,7 +122,8 @@ export async function sendOsNotification({
       icon,
       tag: notificationId,
       requireInteraction: true,
-    });
+      silent: false,
+    } as NotificationOptions);
 
     notification.onclick = () => {
       window.focus();
