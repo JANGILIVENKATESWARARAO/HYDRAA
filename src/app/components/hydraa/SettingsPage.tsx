@@ -834,6 +834,48 @@ export function SettingsPage({
               <Bell className="w-3 h-3" /> Fire Now
             </button>
           </div>
+
+          <div className="bg-card border border-border rounded-3xl shadow-card px-4 sm:px-5 py-4 space-y-2.5">
+            <p className="text-sm font-medium text-foreground">
+              No sound with notifications?
+            </p>
+            <ul className="text-xs text-muted-foreground space-y-1.5 list-disc pl-4">
+              <li>
+                Hydraa plays its own sound while it is open (a tab or the
+                installed app). Click once anywhere in Hydraa after opening
+                it, so the browser allows sound.
+              </li>
+              <li>
+                The pop-up notification uses your system sound. Browsers
+                can't play a custom sound there.
+              </li>
+              {browserUserAgent.includes("windows") && (
+                <li>
+                  Windows: Settings &gt; System &gt; Notifications &gt;{" "}
+                  {isEdgeBrowser ? "Microsoft Edge" : "your browser"} &gt;
+                  turn on "Play a sound when a notification arrives". Also turn
+                  off Do not disturb.
+                </li>
+              )}
+              {browserUserAgent.includes("mac os") && (
+                <li>
+                  macOS: System Settings &gt; Notifications &gt; your browser
+                  &gt; turn on "Play sound for notifications". Also turn off
+                  Focus.
+                </li>
+              )}
+              {browserUserAgent.includes("android") && (
+                <li>
+                  Android: long-press a Hydraa notification &gt; Settings &gt;
+                  set it to "Default" (alerting), not "Silent".
+                </li>
+              )}
+              <li>
+                Check that sound is on in Settings &gt; Sound, and the volume is
+                not at 0.
+              </li>
+            </ul>
+          </div>
         </div>
       )}
 
