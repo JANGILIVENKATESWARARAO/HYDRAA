@@ -377,32 +377,32 @@ const DRINKS: Record<string, DrinkConfig> = {
   water: {
     label: "Water",
     iconName: "droplet",
-    colorLight: "#0284c7",
-    colorDark: "#38bdf8",
+    colorLight: "#0b78c2",
+    colorDark: "#5cc8f5",
   },
   milk: {
     label: "Milk",
     iconName: "milk",
-    colorLight: "#6b7280",
-    colorDark: "#e5e7eb",
+    colorLight: "#8a7f70",
+    colorDark: "#e8dfd0",
   },
   caffeine: {
     label: "Caffeine",
     iconName: "caffeine",
-    colorLight: "#15803d",
-    colorDark: "#4ade80",
+    colorLight: "#0f8a5f",
+    colorDark: "#5fd6a4",
   },
   soda: {
     label: "Soda",
     iconName: "cup-soda",
-    colorLight: "#b91c1c",
-    colorDark: "#f87171",
+    colorLight: "#d1435b",
+    colorDark: "#fb7c93",
   },
   juice: {
     label: "Juice",
     iconName: "citrus",
-    colorLight: "#b45309",
-    colorDark: "#fb923c",
+    colorLight: "#d97706",
+    colorDark: "#fbbf5a",
   },
 };
 const ML_PRESETS = [50, 100, 150, 200, 300];
@@ -1069,10 +1069,12 @@ function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="bg-card border border-border rounded-xl overflow-hidden">
+    <div className="bg-card border border-border rounded-3xl shadow-card overflow-hidden">
       {(title || subtitle) && (
-        <div className="px-5 py-4 border-b border-border">
-          <p className="font-semibold text-foreground text-sm">{title}</p>
+        <div className="px-5 sm:px-6 py-5 border-b border-border">
+          <p className="font-semibold text-foreground text-base tracking-[-0.01em]">
+            {title}
+          </p>
           {subtitle && (
             <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>
           )}
@@ -1093,14 +1095,16 @@ function StatCard({
   sub?: string;
 }) {
   return (
-    <div className="bg-card border border-border rounded-xl p-4">
-      <p className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wider">
+    <div className="bg-card px-4 py-4 sm:px-5 sm:py-5 min-w-0">
+      <p className="text-xs font-medium text-muted-foreground mb-3 truncate">
         {label}
       </p>
-      <Num className="text-2xl font-bold text-foreground block leading-none">
+      <Num className="text-2xl sm:text-[28px] font-semibold tracking-[-0.025em] text-foreground block leading-none">
         {value}
       </Num>
-      {sub && <p className="text-xs text-muted-foreground mt-1.5">{sub}</p>}
+      {sub && (
+        <p className="text-xs text-muted-foreground mt-2 leading-snug">{sub}</p>
+      )}
     </div>
   );
 }
@@ -1125,13 +1129,81 @@ function DrinkDot({
   );
 }
 
+// ── Water vessel: a glass that fills to the share of today's goal
+const WAVE_PATH = "M0 7 Q 25 0 50 7 T 100 7 T 150 7 T 200 7 V 14 H 0 Z";
+
+function WaterVessel({
+  pct,
+  className = "",
+  children,
+}: {
+  pct: number;
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  const level = Math.max(0, Math.min(Number.isFinite(pct) ? pct : 0, 100));
+  return (
+    <div
+      className={`hydraa-vessel shrink-0 ${className}`}
+      role="img"
+      aria-label={`${Math.round(level)}% of daily goal`}
+    >
+      <div className="hydraa-liquid" style={{ height: `${level}%` }}>
+        {level > 0 && level < 100 && (
+          <>
+            <svg
+              className="hydraa-wave hydraa-wave--back"
+              viewBox="0 0 200 14"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d={WAVE_PATH} style={{ fill: "var(--water)" }} />
+            </svg>
+            <svg
+              className="hydraa-wave"
+              viewBox="0 0 200 14"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d={WAVE_PATH} style={{ fill: "var(--water)" }} />
+            </svg>
+          </>
+        )}
+        {level > 14 && (
+          <>
+            <span
+              className="hydraa-bubble"
+              style={{ width: "6%", aspectRatio: "1", left: "26%", bottom: "24%" }}
+            />
+            <span
+              className="hydraa-bubble"
+              style={{
+                width: "4%",
+                aspectRatio: "1",
+                left: "64%",
+                bottom: "40%",
+                animationDelay: "1.3s",
+              }}
+            />
+          </>
+        )}
+      </div>
+      {children && (
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Chart tooltip ────────────────────────────────────────────────────────────
 
 function ChartTooltip({ active, payload, label, isDark, drinks }: any) {
   if (!active || !payload?.length) return null;
   const total = payload.reduce((s: number, p: any) => s + (p.value || 0), 0);
   return (
-    <div className="rounded-lg border border-border bg-card shadow-lg px-3 py-2.5 text-xs min-w-[140px]">
+    <div className="rounded-xl border border-border bg-popover shadow-pop px-3.5 py-3 text-xs min-w-[140px]">
       <p className="font-semibold text-foreground mb-2">{label}</p>
       {payload
         .filter((p: any) => p.value > 0)
@@ -1186,8 +1258,8 @@ function DrinkAreaChart({
   height?: number;
   goalLine?: number;
 }) {
-  const tickColor = isDark ? "#5F5F5F" : "#7C7C7C";
-  const gridColor = isDark ? "#FFFFFF0D" : "#0000000D";
+  const tickColor = isDark ? "#7b879c" : "#7a8599";
+  const gridColor = isDark ? "#ffffff12" : "#1e3a5f14";
   const hoverFill = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)";
   const activeDrinks = drinkKeys.filter((dt) => data.some((d) => d[dt] > 0));
   return (
@@ -1215,7 +1287,7 @@ function DrinkAreaChart({
           })}
         </defs>
         <CartesianGrid
-          strokeDasharray="3 3"
+          strokeDasharray="3 6"
           stroke={gridColor}
           vertical={false}
         />
@@ -1248,7 +1320,7 @@ function DrinkAreaChart({
         {goalLine && (
           <ReferenceLine
             y={goalLine}
-            stroke={isDark ? "#38bdf8" : "#0284c7"}
+            stroke={isDark ? "#7dd3fc" : "#0369a1"}
             strokeDasharray="4 3"
             strokeWidth={1.5}
             ifOverflow="visible"
@@ -1290,8 +1362,8 @@ function DrinkOverlayAreaChart({
   height?: number;
   goalLine?: number;
 }) {
-  const tickColor = isDark ? "#5F5F5F" : "#7C7C7C";
-  const gridColor = isDark ? "#FFFFFF0D" : "#0000000D";
+  const tickColor = isDark ? "#7b879c" : "#7a8599";
+  const gridColor = isDark ? "#ffffff12" : "#1e3a5f14";
   const hoverFill = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)";
   const activeDrinks = drinkKeys.filter((dt) => data.some((d) => d[dt] > 0));
   return (
@@ -1315,7 +1387,7 @@ function DrinkOverlayAreaChart({
             );
           })}
         </defs>
-        <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+        <CartesianGrid strokeDasharray="3 6" stroke={gridColor} vertical={false} />
         <XAxis
           dataKey="label"
           tick={{ fill: tickColor, fontSize: 11, fontFamily: "Inter, sans-serif" }}
@@ -1337,7 +1409,7 @@ function DrinkOverlayAreaChart({
         {goalLine && (
           <ReferenceLine
             y={goalLine}
-            stroke={isDark ? "#38bdf8" : "#0284c7"}
+            stroke={isDark ? "#7dd3fc" : "#0369a1"}
             strokeDasharray="4 3"
             strokeWidth={1.5}
             ifOverflow="visible"
@@ -1380,8 +1452,8 @@ function DrinkGroupedBarChart({
   height?: number;
   goalLine?: number;
 }) {
-  const tickColor = isDark ? "#5F5F5F" : "#7C7C7C";
-  const gridColor = isDark ? "#FFFFFF0D" : "#0000000D";
+  const tickColor = isDark ? "#7b879c" : "#7a8599";
+  const gridColor = isDark ? "#ffffff12" : "#1e3a5f14";
   const hoverFill = isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)";
   const activeDrinks = drinkKeys.filter((dt) => data.some((d) => d[dt] > 0));
   return (
@@ -1393,7 +1465,7 @@ function DrinkGroupedBarChart({
         barGap={2}
       >
         <CartesianGrid
-          strokeDasharray="3 3"
+          strokeDasharray="3 6"
           stroke={gridColor}
           vertical={false}
         />
@@ -1428,7 +1500,7 @@ function DrinkGroupedBarChart({
         {goalLine && (
           <ReferenceLine
             y={goalLine}
-            stroke={isDark ? "#38bdf8" : "#0284c7"}
+            stroke={isDark ? "#7dd3fc" : "#0369a1"}
             strokeDasharray="4 3"
             strokeWidth={1.5}
             ifOverflow="visible"
@@ -1439,8 +1511,8 @@ function DrinkGroupedBarChart({
             key={`bar-${dt}`}
             dataKey={dt}
             fill={isDark ? drinks[dt].colorDark : drinks[dt].colorLight}
-            radius={[3, 3, 0, 0]}
-            maxBarSize={18}
+            radius={[6, 6, 2, 2]}
+            maxBarSize={22}
           />
         ))}
       </BarChart>
@@ -1462,8 +1534,8 @@ function DrinkLineChart({
   isDark: boolean;
   height?: number;
 }) {
-  const tickColor = isDark ? "#5F5F5F" : "#7C7C7C";
-  const gridColor = isDark ? "#FFFFFF0D" : "#0000000D";
+  const tickColor = isDark ? "#7b879c" : "#7a8599";
+  const gridColor = isDark ? "#ffffff12" : "#1e3a5f14";
   const activeDrinks = drinkKeys.filter((dt) => data.some((d) => d[dt] > 0));
   return (
     <ResponsiveContainer width="100%" height={height}>
@@ -1472,7 +1544,7 @@ function DrinkLineChart({
         margin={{ top: 8, right: 16, bottom: 0, left: -16 }}
       >
         <CartesianGrid
-          strokeDasharray="3 3"
+          strokeDasharray="3 6"
           stroke={gridColor}
           vertical={false}
         />
@@ -1531,14 +1603,14 @@ function DrinkLegend({
   const active = drinkKeys.filter((dt) => data.some((d) => d[dt] > 0));
   if (!active.length) return null;
   return (
-    <div className="flex flex-wrap gap-3">
+    <div className="flex flex-wrap gap-x-3.5 gap-y-1.5">
       {active.map((dt) => (
         <div
           key={dt}
-          className="flex items-center gap-1.5 text-xs text-muted-foreground"
+          className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
         >
           <span
-            className="w-2.5 h-2.5 rounded-full"
+            className="w-2 h-2 rounded-full"
             style={{
               background: isDark ? drinks[dt].colorDark : drinks[dt].colorLight,
             }}
@@ -1556,7 +1628,7 @@ function AvgIntervalTooltip({ active, payload, label }: any) {
   const count = payload[0]?.payload?.drinksCount as number;
 
   return (
-    <div className="rounded-lg border border-border bg-card shadow-lg px-3 py-2.5 text-xs min-w-[160px]">
+    <div className="rounded-xl border border-border bg-popover shadow-pop px-3.5 py-3 text-xs min-w-[160px]">
       <p className="font-semibold text-foreground mb-1.5">{label}</p>
       <div className="flex items-center justify-between gap-3 mb-1">
         <span className="text-muted-foreground">Avg interval</span>
@@ -1586,9 +1658,9 @@ function AvgConsumptionIntervalChart({
   isDark: boolean;
   height?: number;
 }) {
-  const tickColor = isDark ? "#5F5F5F" : "#7C7C7C";
-  const gridColor = isDark ? "#FFFFFF0D" : "#0000000D";
-  const lineColor = isDark ? "#38bdf8" : "#0284c7";
+  const tickColor = isDark ? "#7b879c" : "#7a8599";
+  const gridColor = isDark ? "#ffffff12" : "#1e3a5f14";
+  const lineColor = isDark ? "#7dd3fc" : "#0369a1";
 
   return (
     <ResponsiveContainer width="100%" height={height}>
@@ -1597,7 +1669,7 @@ function AvgConsumptionIntervalChart({
         margin={{ top: 8, right: 16, bottom: 0, left: -16 }}
       >
         <CartesianGrid
-          strokeDasharray="3 3"
+          strokeDasharray="3 6"
           stroke={gridColor}
           vertical={false}
         />
@@ -1656,16 +1728,16 @@ function DateRangeFilter({
 }) {
   return (
     <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-wrap">
-      <div className="flex items-center gap-1 flex-wrap">
+      <div className="flex items-center gap-0.5 flex-wrap p-1 rounded-2xl bg-muted/70 border border-border w-fit max-w-full">
         {DATE_RANGE_PRESETS.map((p) => (
           <button
             key={p.key}
             onClick={() => onPresetChange(p.key)}
             className={[
-              "px-2.5 py-1 rounded-md text-xs font-medium transition-colors",
+              "px-3 py-1.5 rounded-xl text-xs font-medium transition-colors",
               preset === p.key
-                ? "bg-primary text-primary-foreground"
-                : "bg-muted text-muted-foreground hover:text-foreground hover:bg-muted/80",
+                ? "bg-card text-foreground shadow-card"
+                : "text-muted-foreground hover:text-foreground",
             ].join(" ")}
           >
             {p.label}
@@ -1678,7 +1750,7 @@ function DateRangeFilter({
           value={start}
           max={end}
           onChange={(e) => onStartChange(e.target.value)}
-          className="bg-muted border border-border rounded-lg px-2 py-1 text-xs text-foreground focus:outline-none focus:border-primary transition-colors"
+          className="bg-card border border-border rounded-3xl shadow-card px-3 py-2 text-xs text-foreground tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 transition-colors"
         />
         <span className="text-muted-foreground">–</span>
         <input
@@ -1686,7 +1758,7 @@ function DateRangeFilter({
           value={end}
           min={start}
           onChange={(e) => onEndChange(e.target.value)}
-          className="bg-muted border border-border rounded-lg px-2 py-1 text-xs text-foreground focus:outline-none focus:border-primary transition-colors"
+          className="bg-card border border-border rounded-3xl shadow-card px-3 py-2 text-xs text-foreground tabular-nums focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 transition-colors"
         />
       </div>
     </div>
@@ -1750,25 +1822,25 @@ function RecordDrinkModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-foreground/20 backdrop-blur-sm" />
-      <div className="relative w-full max-w-md bg-card border border-border rounded-xl shadow-2xl overflow-hidden z-10">
+      <div className="absolute inset-0 bg-[oklch(0.14_0.03_250/0.5)] backdrop-blur-sm" />
+      <div className="relative w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto bg-popover border border-border rounded-3xl shadow-pop z-10 hydraa-rise">
         {/* header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border">
-          <h2 className="font-semibold text-foreground text-sm">
+        <div className="flex items-center justify-between px-6 pt-5 pb-4">
+          <h2 className="font-semibold text-foreground text-lg tracking-[-0.01em]">
             {isEditing ? "Edit Drink Record" : "Record a Drink"}
           </h2>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-muted transition-colors"
+            className="p-2 -mr-2 rounded-full hover:bg-muted transition-colors"
           >
             <X className="w-4 h-4 text-muted-foreground" />
           </button>
         </div>
 
-        <div className="p-5 space-y-5">
+        <div className="px-6 pb-6 pt-1 space-y-6">
           {/* drink type */}
           <div>
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2.5">
+            <p className="text-xs font-medium text-muted-foreground mb-2.5">
               Drink Type
             </p>
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
@@ -1779,7 +1851,7 @@ function RecordDrinkModal({
                   <button
                     key={dt}
                     onClick={() => setDrinkType(dt)}
-                    className="flex flex-col items-center gap-1.5 py-3 rounded-lg border-2 transition-all"
+                    className="flex flex-col items-center gap-2 py-3.5 rounded-2xl border-[1.5px] transition-all hover:bg-muted/60"
                     style={{
                       borderColor: selected
                         ? drink.colorLight
@@ -1816,7 +1888,7 @@ function RecordDrinkModal({
 
           {/* amount */}
           <div>
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2.5">
+            <p className="text-xs font-medium text-muted-foreground mb-2.5">
               Amount
             </p>
             <div className="grid grid-cols-5 gap-2 mb-2.5">
@@ -1829,7 +1901,7 @@ function RecordDrinkModal({
                       setPreset(ml);
                       setCustom("");
                     }}
-                    className="flex flex-col items-center py-3 rounded-lg border-2 transition-all"
+                    className="flex flex-col items-center py-3 rounded-2xl border-[1.5px] transition-all hover:bg-muted/60"
                     style={{
                       borderColor: selected ? d.colorLight : "var(--border)",
                       background: selected
@@ -1868,7 +1940,7 @@ function RecordDrinkModal({
                   setCustom(e.target.value);
                   setPreset(null);
                 }}
-                className="flex-1 bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary transition-colors"
+                className="flex-1 bg-input-background border border-border rounded-xl px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 transition-colors"
                 style={{ fontFamily: "Inter, sans-serif" }}
               />
               <span className="text-sm text-muted-foreground shrink-0">ml</span>
@@ -1877,14 +1949,14 @@ function RecordDrinkModal({
 
           {/* date & time */}
           <div>
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2.5">
+            <p className="text-xs font-medium text-muted-foreground mb-2.5">
               Date & Time
             </p>
             <input
               type="datetime-local"
               value={datetime}
               onChange={(e) => setDatetime(e.target.value)}
-              className="w-full bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary transition-colors"
+              className="w-full bg-input-background border border-border rounded-xl px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 transition-colors"
               style={{ fontFamily: "Inter, sans-serif" }}
             />
             <p className="text-xs text-muted-foreground mt-1.5">
@@ -1896,7 +1968,7 @@ function RecordDrinkModal({
           <button
             onClick={handleSave}
             disabled={!valid}
-            className="w-full py-2.5 rounded-lg text-sm font-semibold text-white transition-all hover:opacity-90 disabled:opacity-35 disabled:cursor-not-allowed"
+            className="w-full py-3 rounded-2xl text-sm font-semibold text-white shadow-card transition-all hover:brightness-110 disabled:opacity-35 disabled:cursor-not-allowed"
             style={{ background: d.colorLight }}
           >
             {valid
@@ -1932,32 +2004,29 @@ function ReminderModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-foreground/25 backdrop-blur-sm" />
-      <div className="relative w-full max-w-sm bg-card border border-border rounded-xl shadow-2xl overflow-hidden z-10">
-        {/* progress strip */}
-        <div className="h-1 bg-muted overflow-hidden">
-          <div
-            className="h-full bg-primary transition-all duration-500"
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-
-        <div className="px-5 pt-5 pb-4">
-          {/* heading + progress label */}
-          <div className="flex items-center justify-between mb-1">
-            <p className="font-semibold text-foreground text-sm">
-              Time to drink water
-            </p>
-            <Num className="text-xs text-muted-foreground">
-              {Math.round(pct)}%
-            </Num>
+      <div className="absolute inset-0 bg-[oklch(0.14_0.03_250/0.5)] backdrop-blur-sm" />
+      <div className="relative w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto bg-popover border border-border rounded-3xl shadow-pop z-10 hydraa-rise">
+        <div className="px-6 pt-6 pb-5">
+          {/* heading + progress */}
+          <div className="flex items-center gap-4 mb-6">
+            <WaterVessel pct={pct} className="w-16 h-16" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="font-semibold text-foreground text-lg tracking-[-0.01em]">
+                  Time to drink water
+                </p>
+                <Num className="text-sm font-semibold text-primary">
+                  {Math.round(pct)}%
+                </Num>
+              </div>
+              <Num className="text-sm text-muted-foreground block mt-0.5">
+                {todayWater} / {dailyGoal} ml today
+              </Num>
+            </div>
           </div>
-          <Num className="text-xs text-muted-foreground block mb-5">
-            {todayWater} / {dailyGoal} ml today
-          </Num>
 
           {/* ── Drink Now ── */}
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+          <p className="text-xs font-medium text-muted-foreground mb-2">
             Drink Now
           </p>
           <div className="grid grid-cols-5 gap-1.5 mb-5">
@@ -1965,7 +2034,7 @@ function ReminderModal({
               <button
                 key={ml}
                 onClick={() => onDrink(ml)}
-                className="flex flex-col items-center py-3 rounded-lg border border-border hover:border-primary hover:bg-muted transition-all group"
+                className="flex flex-col items-center py-3 rounded-2xl border border-border hover:border-primary hover:bg-primary/10 transition-all group"
               >
                 <Num className="font-semibold text-sm text-foreground group-hover:text-primary leading-none">
                   {ml}
@@ -1976,7 +2045,7 @@ function ReminderModal({
           </div>
 
           {/* ── Snooze ── */}
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+          <p className="text-xs font-medium text-muted-foreground mb-2">
             Snooze
           </p>
           <div className="grid grid-cols-4 gap-1.5 mb-4">
@@ -1984,7 +2053,7 @@ function ReminderModal({
               <button
                 key={min}
                 onClick={() => onSnooze(min)}
-                className="py-2.5 rounded-lg border border-border hover:border-primary hover:bg-muted text-foreground text-xs font-medium transition-all"
+                className="py-2.5 rounded-xl border border-border hover:border-primary hover:bg-muted text-foreground text-xs font-medium transition-all"
               >
                 <Num>{min < 60 ? `${min}m` : `${min / 60}h`}</Num>
               </button>
@@ -1994,7 +2063,7 @@ function ReminderModal({
           {/* ── Skip ── */}
           <button
             onClick={onSkip}
-            className="w-full py-2 text-muted-foreground text-xs font-medium hover:text-foreground transition-colors flex items-center justify-center gap-1.5"
+            className="w-full py-2.5 rounded-xl text-muted-foreground text-xs font-medium hover:text-foreground hover:bg-muted transition-colors flex items-center justify-center gap-1.5"
           >
             <SkipForward className="w-3.5 h-3.5" /> Skip this reminder
           </button>
@@ -2096,9 +2165,9 @@ function SettingsPage({
   }
 
   return (
-    <div className="max-w-lg space-y-4 sm:space-y-5">
+    <div className="max-w-2xl space-y-5 sm:space-y-6">
       <div>
-        <h2 className="font-semibold text-foreground text-base mb-0.5">
+        <h2 className="font-semibold text-foreground text-2xl tracking-[-0.02em] mb-1">
           Settings
         </h2>
         <p className="text-xs text-muted-foreground">
@@ -2109,7 +2178,7 @@ function SettingsPage({
       <div
         role="tablist"
         aria-label="Settings sections"
-        className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-muted/50 p-1"
+        className="grid grid-cols-3 gap-1 rounded-2xl border border-border bg-muted/70 p-1"
       >
         {[
           { key: "hydration", label: "Hydration" },
@@ -2128,10 +2197,10 @@ function SettingsPage({
                 )
               }
               className={[
-                "w-full px-2 sm:px-3 py-2 rounded-lg text-[11px] sm:text-sm font-semibold whitespace-nowrap transition-colors duration-150",
+                "w-full px-2 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors duration-150",
                 active
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-foreground hover:bg-muted/70 hover:text-foreground",
+                  ? "bg-card text-foreground shadow-card"
+                  : "text-muted-foreground hover:text-foreground",
               ].join(" ")}
             >
               {tab.label}
@@ -2141,7 +2210,7 @@ function SettingsPage({
       </div>
 
       {activeSettingsTab === "hydration" && (
-        <div className="bg-card border border-border rounded-xl divide-y divide-border">
+        <div className="bg-card border border-border rounded-3xl shadow-card divide-y divide-border">
           <div className="px-4 sm:px-5 py-4">
             <label className="block text-sm font-medium text-foreground mb-2">
               Today's Water Goal
@@ -2151,7 +2220,7 @@ function SettingsPage({
                 type="number"
                 value={goal}
                 onChange={(e) => setGoal(Number(e.target.value))}
-                className="w-full sm:flex-1 bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+                className="w-full sm:flex-1 bg-input-background border border-border rounded-xl px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 transition-colors"
                 style={{ fontFamily: "Inter, sans-serif" }}
               />
               <span className="text-sm text-muted-foreground sm:shrink-0">
@@ -2169,7 +2238,7 @@ function SettingsPage({
                 <button
                   key={v}
                   onClick={() => setIntervalVal(v)}
-                  className="py-2 rounded-lg border text-sm font-medium transition-all"
+                  className="py-2.5 rounded-xl border text-sm font-medium transition-all"
                   style={{
                     borderColor:
                       interval === v ? "var(--primary)" : "var(--border)",
@@ -2199,7 +2268,7 @@ function SettingsPage({
               type="text"
               value={snoozes}
               onChange={(e) => setSnoozes(e.target.value)}
-              className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+              className="w-full bg-input-background border border-border rounded-xl px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 transition-colors"
               style={{ fontFamily: "Inter, sans-serif" }}
             />
           </div>
@@ -2223,7 +2292,7 @@ function SettingsPage({
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2.5 px-0.5">
             Notification Sound
           </p>
-          <div className="bg-card border border-border rounded-xl divide-y divide-border">
+          <div className="bg-card border border-border rounded-3xl shadow-card divide-y divide-border">
             <div className="px-4 sm:px-5 py-4 flex items-start sm:items-center justify-between gap-3">
               <div className="flex items-start sm:items-center gap-2.5 min-w-0">
                 {soundEnabled ? (
@@ -2258,7 +2327,7 @@ function SettingsPage({
                       key={s.id}
                       onClick={() => setSoundChoice(s.id)}
                       disabled={!soundEnabled}
-                      className="py-2 px-3 rounded-lg border text-xs font-medium transition-all disabled:opacity-40"
+                      className="py-2.5 px-3 rounded-xl border text-xs font-medium transition-all disabled:opacity-40"
                       style={{
                         borderColor: active
                           ? "var(--primary)"
@@ -2299,7 +2368,7 @@ function SettingsPage({
                 <button
                   onClick={() => playTestSound(soundChoice, soundVolume)}
                   disabled={!soundEnabled || soundChoice === "none"}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <Volume2 className="w-3.5 h-3.5" /> Test Sound
                 </button>
@@ -2316,7 +2385,7 @@ function SettingsPage({
               Browser Notifications
             </p>
 
-            <div className="bg-card border border-border rounded-xl divide-y divide-border">
+            <div className="bg-card border border-border rounded-3xl shadow-card divide-y divide-border">
               <div className="px-4 sm:px-5 py-4 space-y-3">
                 <p className="text-sm font-medium text-foreground">
                   Reminder Quick Actions
@@ -2340,7 +2409,7 @@ function SettingsPage({
                           Number.isFinite(next) ? next : 0,
                         );
                       }}
-                      className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+                      className="w-full bg-input-background border border-border rounded-xl px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 transition-colors"
                       style={{ fontFamily: "Inter, sans-serif" }}
                     />
                   </label>
@@ -2358,7 +2427,7 @@ function SettingsPage({
                           Number.isFinite(next) ? next : 0,
                         );
                       }}
-                      className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+                      className="w-full bg-input-background border border-border rounded-xl px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/30 transition-colors"
                       style={{ fontFamily: "Inter, sans-serif" }}
                     />
                   </label>
@@ -2436,7 +2505,7 @@ function SettingsPage({
                           const granted = await requestNotificationPermission();
                           setNotifPerm(granted ? "granted" : "denied");
                         }}
-                        className="shrink-0 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-all"
+                        className="shrink-0 px-4 py-1.5 rounded-full bg-primary text-primary-foreground text-xs font-semibold hover:brightness-110 transition-all"
                       >
                         Enable
                       </button>
@@ -2471,7 +2540,7 @@ function SettingsPage({
                             },
                           });
                         }}
-                        className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                        className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-medium text-foreground hover:bg-muted transition-colors"
                       >
                         <Bell className="w-3 h-3" /> Send Test
                       </button>
@@ -2496,7 +2565,7 @@ function SettingsPage({
             )}
           </div>
 
-          <div className="bg-card border border-border rounded-xl px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+          <div className="bg-card border border-border rounded-3xl shadow-card px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
             <div>
               <p className="text-sm font-medium text-foreground">
                 Test Reminder Popup
@@ -2507,7 +2576,7 @@ function SettingsPage({
             </div>
             <button
               onClick={onTestReminder}
-              className="w-full sm:w-auto shrink-0 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs font-medium text-foreground hover:bg-muted transition-colors"
+              className="w-full sm:w-auto shrink-0 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-medium text-foreground hover:bg-muted transition-colors"
             >
               <Bell className="w-3 h-3" /> Fire Now
             </button>
@@ -2519,7 +2588,7 @@ function SettingsPage({
         <button
           onClick={save}
           disabled={isSaving}
-          className="w-full sm:w-auto px-6 py-2.5 rounded-lg bg-primary text-primary-foreground font-semibold text-sm hover:opacity-90 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+          className="w-full sm:w-auto px-7 py-3 rounded-full bg-primary text-primary-foreground font-semibold text-sm shadow-card hover:brightness-110 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
         >
           {isSaving ? "Saving..." : saved ? "Saved ✓" : "Save Changes"}
         </button>
@@ -2574,11 +2643,11 @@ function Sidebar({
   ];
   const CurrentIcon = mode === "light" ? Sun : Moon;
 
-  const W = collapsed ? 60 : 220;
+  const W = collapsed ? 68 : 232;
 
   return (
     <aside
-      className="h-dvh flex flex-col shrink-0 bg-card border-r border-border overflow-hidden relative z-20"
+      className="h-dvh flex flex-col shrink-0 bg-sidebar border-r border-border overflow-hidden relative z-20"
       style={{
         width: W,
         transition: "width 0.22s cubic-bezier(0.4,0,0.2,1)",
@@ -2586,11 +2655,18 @@ function Sidebar({
       }}
     >
       {/* Logo + collapse toggle */}
-      <div className="flex items-center justify-between h-14 px-3 border-b border-border">
-        <div className="flex items-center gap-2.5 overflow-hidden">
-          <Martini className="w-5 h-5" />
+      <div
+        className={[
+          "flex items-center justify-between h-16",
+          collapsed ? "px-1.5 gap-0.5" : "px-4",
+        ].join(" ")}
+      >
+        <div className="flex items-center gap-3 overflow-hidden">
+          <span className="grid place-items-center w-8 h-8 shrink-0 rounded-xl bg-gradient-to-b from-water to-water-deep text-white shadow-card">
+            <Martini className="w-4 h-4" />
+          </span>
           {!collapsed && (
-            <span className="font-bold text-md tracking-[0.15em] text-foreground whitespace-nowrap overflow-hidden">
+            <span className="font-semibold text-[15px] tracking-[0.24em] text-foreground whitespace-nowrap overflow-hidden">
               HYDRAA
             </span>
           )}
@@ -2609,7 +2685,7 @@ function Sidebar({
       </div>
 
       {/* Nav items */}
-      <nav className="flex-1 px-2 py-3 space-y-0.5 overflow-hidden">
+      <nav className="flex-1 px-3 py-3 space-y-1 overflow-hidden">
         {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
           const active = activeTab === key;
           return (
@@ -2618,16 +2694,16 @@ function Sidebar({
               onClick={() => setActiveTab(key)}
               title={collapsed ? label : undefined}
               className={[
-                "w-full flex items-center rounded-lg py-2.5 text-sm font-medium transition-colors duration-150 relative",
+                "w-full flex items-center rounded-xl py-2.5 text-sm font-medium transition-colors duration-150 relative",
                 collapsed ? "justify-center px-0" : "px-2.5",
                 active
-                  ? "bg-primary/10 text-primary"
-                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                  ? "bg-primary/12 text-primary"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
               ].join(" ")}
               style={{ gap: collapsed ? 0 : 10 }}
             >
               {active && !collapsed && (
-                <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-primary" />
+                <span className="absolute -left-3 top-2 bottom-2 w-1 rounded-r-full bg-primary" />
               )}
               <Icon className="w-4 h-4 shrink-0" />
               {!collapsed && (
@@ -2641,30 +2717,30 @@ function Sidebar({
       </nav>
 
       {/* Theme selector */}
-      <div className="px-2 py-3 border-t border-border" ref={themeRef}>
+      <div className="px-3 py-4" ref={themeRef}>
         {collapsed ? (
           <div className="relative flex justify-center">
             <button
               onClick={() => setMode(mode === "light" ? "dark" : "light")}
               title={`Switch to ${mode === "light" ? "dark" : "light"} theme`}
-              className="p-2.5 rounded-lg transition-colors text-muted-foreground hover:text-foreground hover:bg-muted"
+              className="p-2.5 rounded-xl transition-colors text-muted-foreground hover:text-foreground hover:bg-muted"
             >
               <CurrentIcon className="w-4 h-4" />
             </button>
           </div>
         ) : (
           <div>
-            <div className="grid grid-cols-2 gap-1">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-muted/70 border border-border">
               {THEME_OPTS.map(({ key, label, Icon }) => (
                 <button
                   key={key}
                   onClick={() => setMode(key)}
                   title={label}
                   className={[
-                    "flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition-colors duration-150",
+                    "flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-medium transition-colors duration-150",
                     mode === key
-                      ? "bg-primary/10 text-primary"
-                      : "text-muted-foreground hover:bg-muted hover:text-primary",
+                      ? "bg-card text-foreground shadow-card"
+                      : "text-muted-foreground hover:text-foreground",
                   ].join(" ")}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -3621,8 +3697,17 @@ export default function App() {
     return (
       <div className="flex h-screen items-center justify-center bg-background font-sans">
         <div className="flex flex-col items-center gap-3">
-          <Martini className="w-10 h-10" />
-          <p className="text-2xl font-semibold tracking-[0.18em] text-foreground">
+          <span className="relative grid place-items-center w-16 h-16">
+            <span className="hydraa-ripple" />
+            <span
+              className="hydraa-ripple"
+              style={{ animationDelay: "1.2s" }}
+            />
+            <span className="relative grid place-items-center w-14 h-14 rounded-2xl bg-gradient-to-b from-water to-water-deep text-white shadow-pop">
+              <Martini className="w-7 h-7" />
+            </span>
+          </span>
+          <p className="mt-3 pl-[0.3em] text-xl font-semibold tracking-[0.3em] text-foreground">
             HYDRAA
           </p>
         </div>
@@ -3664,12 +3749,15 @@ export default function App() {
       {/* ── MAIN AREA ── */}
       <div className="flex-1 flex flex-col min-w-[320px] sm:min-w-0 overflow-hidden">
         {/* topBar */}
-        <header className="shrink-0 bg-card border-b border-border flex h-14 items-center justify-between px-3 sm:px-6 gap-2 sm:gap-3">
+        <header className="shrink-0 bg-header-glass backdrop-blur-xl border-b border-border flex h-16 items-center justify-between px-3 sm:px-8 gap-2 sm:gap-3 relative z-10">
           {/* Snooze countdown widget */}
           <div className="flex items-center gap-2 min-w-0 flex-1">
             {snoozeTimer ? (
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-muted/50 border border-border">
-                <Bell className="w-3.5 h-3.5 text-primary shrink-0" />
+              <div className="flex items-center gap-2.5 pl-1.5 pr-3 py-1.5 rounded-full bg-card border border-border shadow-card">
+                <span className="relative grid place-items-center w-7 h-7 rounded-full bg-primary/15 shrink-0">
+                  <Bell className="w-3.5 h-3.5 text-primary" />
+                  <span className="hydraa-live-dot absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-primary" />
+                </span>
                 <span className="text-xs text-foreground hidden sm:inline">
                   Next reminder
                 </span>
@@ -3680,7 +3768,7 @@ export default function App() {
                   <button
                     onClick={handleResumeSnooze}
                     title="Resume snooze"
-                    className="p-1 rounded hover:bg-border transition-colors text-primary"
+                    className="p-1.5 rounded-full hover:bg-muted transition-colors text-primary"
                   >
                     <Play className="w-3.5 h-3.5" />
                   </button>
@@ -3688,7 +3776,7 @@ export default function App() {
                   <button
                     onClick={handlePauseSnooze}
                     title="Pause snooze"
-                    className="p-1 rounded hover:bg-border transition-colors text-foreground"
+                    className="p-1.5 rounded-full hover:bg-muted transition-colors text-foreground"
                   >
                     <Pause className="w-3.5 h-3.5" />
                   </button>
@@ -3696,7 +3784,7 @@ export default function App() {
                 <button
                   onClick={handleCancelSnooze}
                   title="Cancel snooze"
-                  className="p-1 rounded hover:bg-border transition-colors text-foreground"
+                  className="p-1.5 rounded-full hover:bg-muted transition-colors text-foreground"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -3704,8 +3792,11 @@ export default function App() {
             ) : (
               <div className="min-w-0">
                 {appState.reminderEnabled && nextReminderCountdown && (
-                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-muted border border-border">
-                    <Bell className="w-3.5 h-3.5 text-primary shrink-0" />
+                  <div className="flex items-center gap-2.5 pl-1.5 pr-3 py-1.5 rounded-full bg-card border border-border shadow-card">
+                    <span className="relative grid place-items-center w-7 h-7 rounded-full bg-primary/15 shrink-0">
+                  <Bell className="w-3.5 h-3.5 text-primary" />
+                  <span className="hydraa-live-dot absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-primary" />
+                </span>
                     <span className="text-xs text-muted-foreground hidden sm:inline">
                       Next reminder:
                     </span>
@@ -3721,7 +3812,7 @@ export default function App() {
           <div className="hidden sm:flex items-center gap-2 flex-wrap justify-end">
             <button
               onClick={() => setShowRecord(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 transition-opacity"
+              className="flex items-center gap-1.5 pl-3.5 pr-4 py-2 rounded-full bg-primary text-primary-foreground text-sm font-semibold shadow-card hover:brightness-110"
             >
               <Plus className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Record Drink</span>
@@ -3729,7 +3820,7 @@ export default function App() {
             <button
               onClick={handleBackup}
               disabled={!!loadingAction}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-foreground text-sm font-medium hover:bg-muted transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-border bg-card text-foreground text-sm font-medium hover:bg-muted transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <ClipboardList className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">
@@ -3739,7 +3830,7 @@ export default function App() {
             <button
               onClick={handleDownload}
               disabled={!!loadingAction}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-foreground text-sm font-medium hover:bg-muted transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-border bg-card text-foreground text-sm font-medium hover:bg-muted transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <Download className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">
@@ -3753,7 +3844,7 @@ export default function App() {
             <button
               onClick={() => setShowReminder(true)}
               title="Preview reminder"
-              className="p-2 rounded-lg border border-border hover:bg-muted transition-colors"
+              className="p-2.5 rounded-full border border-border bg-card hover:bg-muted transition-colors"
             >
               <Bell className="w-4 h-4 text-muted-foreground" />
             </button>
@@ -3766,20 +3857,20 @@ export default function App() {
             <div className="relative">
               <button
                 onClick={() => setMobileActionsOpen((v) => !v)}
-                className="p-2 rounded-lg border border-border hover:bg-muted transition-colors"
+                className="p-2.5 rounded-full border border-border bg-card hover:bg-muted transition-colors"
                 title="Actions"
               >
                 <Menu className="w-4 h-4 text-muted-foreground" />
               </button>
 
               {mobileActionsOpen && (
-                <div className="absolute right-0 mt-2 w-52 bg-card border border-border rounded-lg shadow-xl z-50 overflow-hidden">
+                <div className="absolute right-0 mt-2 w-56 p-1.5 bg-popover border border-border rounded-2xl shadow-pop z-50 overflow-hidden hydraa-rise">
                   <button
                     onClick={() => {
                       setShowRecord(true);
                       setMobileActionsOpen(false);
                     }}
-                    className="w-full px-3 py-2.5 text-left text-sm text-foreground hover:bg-muted flex items-center gap-2"
+                    className="w-full px-3 py-2.5 rounded-xl text-left text-sm text-foreground hover:bg-muted flex items-center gap-2.5"
                   >
                     <Plus className="w-3.5 h-3.5" /> Record Drink
                   </button>
@@ -3789,7 +3880,7 @@ export default function App() {
                       setMobileActionsOpen(false);
                     }}
                     disabled={!!loadingAction}
-                    className="w-full px-3 py-2.5 text-left text-sm text-foreground hover:bg-muted flex items-center gap-2 disabled:opacity-60"
+                    className="w-full px-3 py-2.5 rounded-xl text-left text-sm text-foreground hover:bg-muted flex items-center gap-2.5 disabled:opacity-60"
                   >
                     <ClipboardList className="w-3.5 h-3.5" />
                     {loadingAction === "backup" ? "Backing up..." : "Backup"}
@@ -3800,7 +3891,7 @@ export default function App() {
                       setMobileActionsOpen(false);
                     }}
                     disabled={!!loadingAction}
-                    className="w-full px-3 py-2.5 text-left text-sm text-foreground hover:bg-muted flex items-center gap-2 disabled:opacity-60"
+                    className="w-full px-3 py-2.5 rounded-xl text-left text-sm text-foreground hover:bg-muted flex items-center gap-2.5 disabled:opacity-60"
                   >
                     <Download className="w-3.5 h-3.5" />
                     {loadingAction === "export"
@@ -3814,7 +3905,7 @@ export default function App() {
                       setShowReminder(true);
                       setMobileActionsOpen(false);
                     }}
-                    className="w-full px-3 py-2.5 text-left text-sm text-foreground hover:bg-muted flex items-center gap-2"
+                    className="w-full px-3 py-2.5 rounded-xl text-left text-sm text-foreground hover:bg-muted flex items-center gap-2.5"
                   >
                     <Bell className="w-3.5 h-3.5" /> Preview reminder
                   </button>
@@ -3825,36 +3916,30 @@ export default function App() {
         </header>
 
         {/* scrollable content */}
-        <main className="flex-1 overflow-y-auto p-3 sm:p-6">
+        <main className="flex-1 overflow-y-auto px-3 py-4 sm:px-8 sm:py-8">
+          <div className="mx-auto w-full max-w-6xl">
           {/* ─── DASHBOARD ─── */}
           {activeTab === "dashboard" && (
             <div className="space-y-5">
               {/* progress */}
-              <div className="bg-card border border-border rounded-xl p-3 sm:p-5">
-                <div className="flex flex-col md:flex-row md:items-end gap-5">
-                  <div className="flex-1">
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
-                      Total Intake · Today
+              <section className="relative overflow-hidden bg-card border border-border rounded-3xl shadow-card p-5 sm:p-8">
+                <div className="pointer-events-none absolute -right-28 -top-28 h-80 w-80 rounded-full bg-primary/10 blur-3xl" />
+                <div className="relative flex flex-col-reverse md:flex-row md:items-center gap-6 md:gap-12">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-muted-foreground mb-3">
+                      Total intake · Today
                     </p>
-                    <div className="flex items-baseline gap-2 mb-4">
-                      <Num className="text-4xl sm:text-5xl font-bold text-foreground">
+                    <div className="flex items-baseline gap-2.5 mb-3">
+                      <Num className="text-6xl sm:text-7xl font-semibold tracking-[-0.04em] leading-none text-foreground">
                         {todayTotal}
                       </Num>
-                      <Num className="text-base text-muted-foreground">
+                      <Num className="text-base sm:text-lg text-muted-foreground">
                         / {todayGoal} ml
                       </Num>
                     </div>
-                    <div className="h-2 rounded-full bg-muted overflow-hidden mb-1.5">
-                      <div
-                        className="h-full rounded-full bg-primary transition-all duration-500"
-                        style={{
-                          width: `${todayGoalPct}%`,
-                        }}
-                      />
-                    </div>
-                    <div className="flex justify-between text-xs text-muted-foreground">
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground mb-6">
                       <Num>
-                        <span className="font-semibold text-foreground">
+                        <span className="font-semibold text-primary">
                           {Math.round(todayGoalPct)}%
                         </span>{" "}
                         of daily goal
@@ -3866,56 +3951,72 @@ export default function App() {
                         remaining
                       </Num>
                     </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 md:w-48 shrink-0 w-full md:w-auto">
-                    {[
-                      { l: "Drinks", v: todayDrinks.length },
-                      { l: "Since last", v: timeSinceLast },
-                      {
-                        l: "First",
-                        v: firstDrink ? firstDrink.time.slice(0, 5) : "—",
-                      },
-                      {
-                        l: "Last",
-                        v: lastDrink ? lastDrink.time.slice(0, 5) : "—",
-                      },
-                    ].map(({ l, v }) => (
-                      <div key={l} className="bg-muted rounded-lg px-3 py-2.5">
-                        <p className="text-xs text-muted-foreground mb-0.5">
-                          {l}
-                        </p>
-                        <Num className="text-sm font-semibold text-foreground">
-                          {v}
-                        </Num>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-4 sm:divide-x divide-border border-y border-border py-4">
+                      {[
+                        { l: "Drinks", v: todayDrinks.length },
+                        { l: "Since last", v: timeSinceLast },
+                        {
+                          l: "First",
+                          v: firstDrink ? firstDrink.time.slice(0, 5) : "—",
+                        },
+                        {
+                          l: "Last",
+                          v: lastDrink ? lastDrink.time.slice(0, 5) : "—",
+                        },
+                      ].map(({ l, v }) => (
+                        <div key={l} className="sm:px-3 sm:first:pl-0 sm:last:pr-0 min-w-0">
+                          <p className="text-xs text-muted-foreground mb-1.5 truncate">
+                            {l}
+                          </p>
+                          <Num className="block text-base sm:text-xl font-semibold tracking-[-0.015em] text-foreground truncate">
+                            {v}
+                          </Num>
+                        </div>
+                      ))}
+                    </div>
+                    {todayByType.length > 0 && (
+                      <div className="mt-5 flex flex-wrap gap-2">
+                        {todayByType.map(({ dt, amount }) => {
+                          const cfg = allDrinks[dt] ?? DRINKS.water;
+                          const color = isDark ? cfg.colorDark : cfg.colorLight;
+                          return (
+                            <div
+                              key={dt}
+                              className="flex items-center gap-2 pl-1.5 pr-3.5 py-1.5 rounded-full bg-muted/70 text-sm"
+                            >
+                              <span
+                                className="grid place-items-center w-6 h-6 rounded-full shrink-0"
+                                style={{ background: color + "26", color }}
+                              >
+                                <DrinkTypeIcon
+                                  iconName={cfg.iconName}
+                                  className="w-3.5 h-3.5"
+                                />
+                              </span>
+                              <span className="text-foreground font-medium">
+                                {allDrinks[dt]?.label ?? dt}
+                              </span>
+                              <Num className="text-muted-foreground">{amount} ml</Num>
+                            </div>
+                          );
+                        })}
                       </div>
-                    ))}
+                    )}
                   </div>
+                  <WaterVessel
+                    pct={todayGoalPct}
+                    className="w-36 h-36 sm:w-44 sm:h-44 md:w-52 md:h-52 mx-auto md:mx-0"
+                  >
+                    <span className="rounded-full bg-card/85 backdrop-blur px-3.5 py-1.5 shadow-card">
+                      <Num className="text-lg sm:text-xl font-semibold tracking-[-0.02em] text-foreground">
+                        {Math.round(todayGoalPct)}%
+                      </Num>
+                    </span>
+                  </WaterVessel>
                 </div>
-
-                {todayByType.length > 0 && (
-                  <div className="mt-4 pt-4 border-t border-border flex flex-wrap gap-2">
-                    {todayByType.map(({ dt, amount }) => (
-                      <div
-                        key={dt}
-                        className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-border text-sm"
-                      >
-                        <DrinkDot
-                          type={dt}
-                          isDark={isDark}
-                          drinks={allDrinks}
-                        />
-                        <span className="text-foreground font-medium">
-                          {allDrinks[dt]?.label ?? dt}
-                        </span>
-                        <Num className="text-muted-foreground">{amount} ml</Num>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
+              </section>
               {/* stat row */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-px bg-border border border-border rounded-3xl overflow-hidden shadow-card">
                 <StatCard
                   label="Total today"
                   value={`${todayTotal} ml`}
@@ -3943,11 +4044,11 @@ export default function App() {
               </div>
 
               {/* 7-day chart */}
-              <div className="bg-card border border-border rounded-xl p-5">
-                <div className="flex items-start justify-between mb-3">
+              <div className="bg-card border border-border rounded-3xl shadow-card p-5 sm:p-6">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-5">
                   <div>
-                    <p className="font-semibold text-foreground text-sm">
-                      Last 7 Days — All Beverages
+                    <p className="font-semibold text-foreground text-base tracking-[-0.01em]">
+                      Last 7 days · All beverages
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       Daily intake per drink type
@@ -3972,11 +4073,11 @@ export default function App() {
                 </p>
               </div>
 
-              <div className="bg-card border border-border rounded-xl p-5">
-                <div className="flex items-start justify-between mb-3">
+              <div className="bg-card border border-border rounded-3xl shadow-card p-5 sm:p-6">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-5">
                   <div>
-                    <p className="font-semibold text-foreground text-sm">
-                      Average Consumption Interval — Last 7 Days
+                    <p className="font-semibold text-foreground text-base tracking-[-0.01em]">
+                      Average consumption interval · Last 7 days
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       Average minutes between consecutive drink entries per day
@@ -3997,7 +4098,7 @@ export default function App() {
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
-                    <h2 className="font-semibold text-foreground text-md">
+                    <h2 className="font-semibold text-foreground text-2xl tracking-[-0.02em]">
                       Drink History
                     </h2>
                     <p className="text-xs text-muted-foreground mt-0.5">
@@ -4037,7 +4138,7 @@ export default function App() {
               </div>
 
               {rangedRecords.length === 0 ? (
-                <div className="bg-card border border-border rounded-xl p-12 text-center">
+                <div className="bg-card border border-dashed border-border rounded-3xl p-12 text-center">
                   <p className="text-muted-foreground text-sm">
                     No records for this date range.
                   </p>
@@ -4065,12 +4166,12 @@ export default function App() {
                         return (
                           <div
                             key={date}
-                            className="bg-card border border-border rounded-xl overflow-hidden"
+                            className="bg-card border border-border rounded-3xl shadow-card overflow-hidden"
                           >
                             <button
                               type="button"
                               onClick={() => toggleHistoryDate(date)}
-                              className="w-full px-3 sm:px-4 py-3 bg-muted-foreground/40 border-b border-border flex flex-col md:flex-row md:items-center justify-between gap-2 md:gap-4 text-left hover:bg-muted-foreground/50 transition-colors"
+                              className="w-full px-4 sm:px-5 py-4 border-b border-border flex flex-col md:flex-row md:items-center justify-between gap-2 md:gap-4 text-left hover:bg-muted/60 transition-colors"
                             >
                               <div className="flex items-center gap-3 min-w-0">
                                 {isExpanded ? (
@@ -4090,7 +4191,7 @@ export default function App() {
                                     })}
 
                                     {date === today && (
-                                      <span className="text-[11px] text-primary font-medium ml-1">
+                                      <span className="ml-2 px-2 py-0.5 rounded-full bg-primary/12 text-[11px] text-primary font-semibold align-middle">
                                         Today
                                       </span>
                                     )}
@@ -4098,10 +4199,10 @@ export default function App() {
                                 </div>
                               </div>
 
-                              <div className="flex flex-wrap items-center gap-2 text-xs text-secondary-foreground">
+                              <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground md:pl-0 pl-7">
                                 <span className="inline-flex items-center gap-1">
                                   <Droplet className="w-3.5 h-3.5 text-primary" />
-                                  <Num>{dayWater} ml</Num>
+                                  <Num className="font-semibold text-foreground">{dayWater} ml</Num>
                                 </span>
 
                                 {dayTotal !== dayWater && (
@@ -4126,18 +4227,30 @@ export default function App() {
                                     const isDeleting = deletingId === r.id;
                                     return (
                                       <div key={r.id}>
-                                        <div className="flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-3 group hover:bg-muted/40 transition-colors">
-                                          <DrinkDot
-                                            type={r.drinkType}
-                                            isDark={isDark}
-                                            drinks={allDrinks}
-                                          />
+                                        <div className="flex items-center gap-3 px-4 sm:px-5 py-3 group hover:bg-muted/50 transition-colors">
+                                          <span
+                                            className="grid place-items-center w-8 h-8 rounded-full shrink-0"
+                                            style={{
+                                              background:
+                                                (isDark
+                                                  ? d.colorDark
+                                                  : d.colorLight) + "1f",
+                                              color: isDark
+                                                ? d.colorDark
+                                                : d.colorLight,
+                                            }}
+                                          >
+                                            <DrinkTypeIcon
+                                              iconName={d.iconName}
+                                              className="w-4 h-4"
+                                            />
+                                          </span>
                                           <div className="flex-1 flex items-center gap-2 min-w-0">
-                                            <span className="text-sm font-medium text-secondary-foreground">
+                                            <span className="text-sm font-medium text-foreground">
                                               {d.label}
                                             </span>
                                             {r.source === "manual" && (
-                                              <span className="text-xs text-muted-foreground border border-border rounded px-1.5 py-0.5 shrink-0">
+                                              <span className="text-[11px] font-medium text-muted-foreground bg-muted rounded-full px-2 py-0.5 shrink-0">
                                                 manual
                                               </span>
                                             )}
@@ -4162,7 +4275,7 @@ export default function App() {
                                                 setShowRecord(true);
                                               }}
                                               title="Edit record"
-                                              className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                                              className="p-2 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
                                             >
                                               <Pencil className="w-3.5 h-3.5" />
                                             </button>
@@ -4171,14 +4284,14 @@ export default function App() {
                                                 setDeletingId(r.id)
                                               }
                                               title="Delete record"
-                                              className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-destructive transition-colors"
+                                              className="p-2 rounded-full hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
                                             >
                                               <Trash2 className="w-3.5 h-3.5" />
                                             </button>
                                           </div>
                                         </div>
                                         {isDeleting && (
-                                          <div className="mx-4 mb-3 px-3 py-2.5 rounded-lg bg-destructive/10 border border-destructive/20 flex items-center justify-between gap-3">
+                                          <div className="mx-4 sm:mx-5 mb-3 px-3.5 py-2.5 rounded-2xl bg-destructive/10 border border-destructive/20 flex items-center justify-between gap-3 hydraa-rise">
                                             <p className="text-xs text-foreground">
                                               Delete this record permanently?
                                             </p>
@@ -4187,7 +4300,7 @@ export default function App() {
                                                 onClick={() =>
                                                   handleDeleteRecord(r.id)
                                                 }
-                                                className="px-3 py-1 rounded-md bg-destructive text-destructive-foreground text-xs font-semibold hover:opacity-90 transition-opacity"
+                                                className="px-3.5 py-1.5 rounded-full bg-destructive text-destructive-foreground text-xs font-semibold hover:brightness-110"
                                               >
                                                 Delete
                                               </button>
@@ -4195,7 +4308,7 @@ export default function App() {
                                                 onClick={() =>
                                                   setDeletingId(null)
                                                 }
-                                                className="px-3 py-1 rounded-md border border-border text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                                                className="px-3.5 py-1.5 rounded-full border border-border bg-card text-xs font-medium text-foreground hover:bg-muted transition-colors"
                                               >
                                                 Cancel
                                               </button>
@@ -4212,9 +4325,11 @@ export default function App() {
                                   return (
                                     <div
                                       key={r.id}
-                                      className="flex items-center gap-3 px-4 py-2.5 opacity-80"
+                                      className="flex items-center gap-3 px-4 sm:px-5 py-2.5"
                                     >
-                                      <span className="w-2.5 h-2.5 rounded-full bg-border shrink-0" />
+                                      <span className="w-8 shrink-0 flex justify-center">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/50" />
+                                      </span>
                                       <span className="text-sm text-muted-foreground flex-1">
                                         {label}
                                       </span>
@@ -4241,7 +4356,7 @@ export default function App() {
             <div className="space-y-5">
               <div className="flex flex-col gap-3">
                 <div>
-                  <h2 className="font-semibold text-foreground text-md">
+                  <h2 className="font-semibold text-foreground text-2xl tracking-[-0.02em]">
                     Trends
                   </h2>
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -4258,7 +4373,7 @@ export default function App() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-px bg-border border border-border rounded-3xl overflow-hidden shadow-card">
                 <StatCard
                   label="Water"
                   value={`${((rangedByType.find((x) => x.dt === "water")?.amount ?? 0) / 1000).toFixed(2)} L`}
@@ -4286,10 +4401,10 @@ export default function App() {
               </div>
 
               {/* primary chart — daily or monthly depending on range */}
-              <div className="bg-card border border-border rounded-xl p-5">
-                <div className="flex items-start justify-between mb-3">
+              <div className="bg-card border border-border rounded-3xl shadow-card p-5 sm:p-6">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-5">
                   <div>
-                    <p className="font-semibold text-foreground text-sm">
+                    <p className="font-semibold text-foreground text-base tracking-[-0.01em]">
                       All Beverages
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5">
@@ -4326,10 +4441,10 @@ export default function App() {
 
               {/* avg interval chart — only meaningful for daily granularity */}
               {trendsUseDaily && trendsAvgIntervalData.length > 0 && (
-                <div className="bg-card border border-border rounded-xl p-5">
-                  <div className="flex items-start justify-between mb-3">
+                <div className="bg-card border border-border rounded-3xl shadow-card p-5 sm:p-6">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-5">
                     <div>
-                      <p className="font-semibold text-foreground text-sm">
+                      <p className="font-semibold text-foreground text-base tracking-[-0.01em]">
                         Average Consumption Interval
                       </p>
                       <p className="text-xs text-muted-foreground mt-0.5">
@@ -4346,9 +4461,9 @@ export default function App() {
               )}
 
               {/* breakdown table */}
-              <div className="bg-card border border-border rounded-xl overflow-hidden">
-                <div className="px-5 py-4 border-b border-border">
-                  <p className="font-semibold text-foreground text-sm">
+              <div className="bg-card border border-border rounded-3xl shadow-card overflow-hidden">
+                <div className="px-5 sm:px-6 py-5 border-b border-border">
+                  <p className="font-semibold text-foreground text-base tracking-[-0.01em]">
                     Beverage Breakdown
                   </p>
                 </div>
@@ -4359,19 +4474,19 @@ export default function App() {
                     return (
                       <div
                         key={dt}
-                        className="px-5 py-3.5 flex items-center gap-4"
+                        className="px-5 sm:px-6 py-4 flex items-center gap-3 sm:gap-4"
                       >
                         <DrinkDot
                           type={dt}
                           isDark={isDark}
                           drinks={allDrinks}
                         />
-                        <span className="text-sm font-medium text-foreground w-14">
+                        <span className="text-sm font-medium text-foreground w-16 sm:w-20 truncate">
                           {allDrinks[dt]?.label ?? dt}
                         </span>
-                        <div className="flex-1 h-1.5 rounded-full bg-muted/50 overflow-hidden">
+                        <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden">
                           <div
-                            className="h-full rounded-full"
+                            className="h-full rounded-full transition-[width] duration-700"
                             style={{
                               width: `${share}%`,
                               background: isDark
@@ -4422,6 +4537,7 @@ export default function App() {
               isSaving={loadingAction === "settings"}
             />
           )}
+        </div>
         </main>
       </div>
 
