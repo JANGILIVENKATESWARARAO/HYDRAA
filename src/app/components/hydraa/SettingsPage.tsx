@@ -772,6 +772,9 @@ export function SettingsPage({
                       </p>
                       <button
                         onClick={async () => {
+                          if (soundEnabled && soundChoice !== "none") {
+                            playTestSound(soundChoice, soundVolume);
+                          }
                           const timeStr = new Date().toLocaleTimeString([], {
                             hour: "numeric",
                             minute: "2-digit",
