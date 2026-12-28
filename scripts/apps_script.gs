@@ -16,7 +16,7 @@
 // After that, set the Google Sheet's sharing to "Restricted". The app no
 // longer reads the public sheet link.
 
-var SPREADSHEET_ID = "1AA1bEa8v-qe6LFiwcc6l6pFsaJH1cfOHCgrTtakNVyA";
+var SPREADSHEET_ID = "1_jPbHTTKCmEq_KopWPinVKXymWT7npVlfpgxmLi2nss";
 
 var LOG_SHEET = "HYDRAA Log";
 var CONFIG_SHEET = "HYDRAA Config";
