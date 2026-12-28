@@ -380,3 +380,45 @@
 .hydraa-no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* ─── Pointer cursor on everything you can click ──────────────────────────────
+ * Tailwind's reset gives buttons the default arrow. These rules bring back the
+ * hand cursor for buttons, links, tabs, menu items, toggles, selects and
+ * clickable inputs, and show "not allowed" on disabled controls.
+ * They live in @layer base, so a cursor-* class on an element still wins. */
+@layer base {
+  button,
+  a[href],
+  summary,
+  select,
+  label[for],
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="option"],
+  [role="switch"],
+  [role="checkbox"],
+  [role="radio"],
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"],
+  input[type="color"],
+  input[type="file"],
+  input[type="button"],
+  input[type="submit"],
+  input[type="reset"],
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  input[type="time"]::-webkit-calendar-picker-indicator,
+  input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+}
