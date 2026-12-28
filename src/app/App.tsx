@@ -19,7 +19,7 @@ import { downloadBlob, extractParts, formatAgo, todayStr } from "./lib/format";
 import { REMINDER_NOTIFICATION_EVENT, type ReminderNotificationAction, fireNativeNotification, normalizeNotificationQuickDrinkAmount, normalizeNotificationQuickSnoozeMinutes, requestNotificationPermission } from "./lib/notifications";
 import { isInQuietHours, msUntilQuietEnd } from "./lib/quietHours";
 import { startReminderSound, stopReminderSound } from "./lib/sound";
-import { ensureUniqueRecordIds, getDefaultState, getGoalForDate } from "./lib/state";
+import { ensureUniqueRecordIds, getDefaultState, getGoalForDate, mergeDefaults } from "./lib/state";
 import { getBestStreak, getCurrentStreak } from "./lib/stats";
 import { type RemoteState, SyncAuthError, type SyncOp, type SyncStatus, applyOps, classifySyncError, compactQueue, diffStates, fetchRemoteState, fetchWorkbookXml, loadCache, loadQueue, newRecordId, pushOps, saveCache, saveQueue, setSyncKey, syncErrorMessage } from "./lib/sync";
 import type { AppState, DrinkType, HydrationRecord, TabKey, ThemeMode } from "./lib/types";
@@ -996,6 +996,69 @@ export default function App() {
   const currentStreak = getCurrentStreak(appState);
   const bestStreak = getBestStreak(appState);
   const quietNow = isInQuietHours(appState);
+  // ── JSON backup / restore ─────────────────────────────────────────────────
+  function handleExportJson() {
+    const payload = {
+      app: "hydraa",
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      theme: mode,
+      state: appStateRef.current,
+    };
+    downloadBlob(
+      new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }),
+      `hydraa-backup-${todayStr()}.json`,
+    );
+    toast.success("Backup downloaded.");
+  }
+
+  async function handleImportJson(file: File) {
+    try {
+      const parsed = JSON.parse(await file.text());
+      const incoming = mergeDefaults(parsed?.state ?? parsed);
+      const current = appStateRef.current;
+      const known = new Set(current.records.map((r) => r.id));
+      const added = incoming.records.filter((r) => r?.id && !known.has(r.id));
+      if (!added.length) {
+        toast.info("Nothing new to import. All records are already here.");
+        return;
+      }
+      const next: AppState = {
+        ...current,
+        records: [...current.records, ...added].sort(
+          (a, b) => b.timestamp - a.timestamp,
+        ),
+      };
+      appStateRef.current = next;
+      setAppState(next);
+      runAutoBackup(next);
+      toast.success(`Imported ${added.length} record${added.length === 1 ? "" : "s"}.`);
+    } catch (error) {
+      console.error("Import failed:", error);
+      toast.error("That file is not a Hydraa backup.");
+    }
+  }
+
+  // ── Keyboard shortcuts: N = new drink, 1-4 = switch page ─────────────────
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      const tag = el?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el?.isContentEditable) return;
+      if (showRecord || showReminder) return;
+      const tabs: TabKey[] = ["dashboard", "history", "trends", "settings"];
+      if (e.key === "n" || e.key === "N") {
+        e.preventDefault();
+        setShowRecord(true);
+      } else if (/^[1-4]$/.test(e.key)) {
+        setActiveTab(tabs[Number(e.key) - 1]);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showRecord, showReminder]);
+
   const showOnboarding =
     loaded &&
     remoteChecked &&
@@ -1362,6 +1425,8 @@ export default function App() {
             <TrendsPage
               currentStreak={currentStreak}
               bestStreak={bestStreak}
+              state={appState}
+              goalForDate={(date) => getGoalForDate(appState, date)}
               allDrinkKeys={allDrinkKeys}
               allDrinks={allDrinks}
               dateRangeEnd={dateRangeEnd}
@@ -1391,6 +1456,8 @@ export default function App() {
               pendingCount={pendingCount}
               onSyncKeyChange={handleSyncKeyChange}
               onSyncNow={handleBackup}
+              onExportJson={handleExportJson}
+              onImportJson={handleImportJson}
               onTestReminder={() => {
                 const s = appStateRef.current;
                 const todayDate = todayStr();
