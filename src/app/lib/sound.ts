@@ -2,7 +2,8 @@
 
 export const SOUND_FILE_BY_ID = Object.fromEntries(
   Object.entries(
-    import.meta.glob("../assets/sounds/*.{mp3,wav,ogg,m4a}", {
+    // Path is relative to this file: src/app/lib -> src/assets/sounds
+    import.meta.glob("../../assets/sounds/*.{mp3,wav,ogg,m4a}", {
       eager: true,
       import: "default",
     }) as Record<string, string>,

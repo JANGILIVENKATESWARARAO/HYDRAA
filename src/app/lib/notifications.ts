@@ -7,7 +7,7 @@ export async function requestNotificationPermission(): Promise<boolean> {
 }
 
 export function getNotificationIconUrl() {
-  return `${window.location.origin}/favicon.ico`;
+  return `${window.location.origin}/icons/icon-192.png`;
 }
 
 export const DEFAULT_NOTIFICATION_DRINK_AMOUNT = 100;
