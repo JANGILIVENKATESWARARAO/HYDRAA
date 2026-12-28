@@ -18,7 +18,7 @@ import { getAllDrinks } from "./lib/drinks";
 import { downloadBlob, extractParts, formatAgo, greetingForHour, todayStr } from "./lib/format";
 import { REMINDER_NOTIFICATION_EVENT, type ReminderNotificationAction, fireNativeNotification, normalizeNotificationQuickDrinkAmount, normalizeNotificationQuickSnoozeMinutes, requestNotificationPermission } from "./lib/notifications";
 import { isInQuietHours, msUntilQuietEnd } from "./lib/quietHours";
-import { installSoundUnlock, onSoundBlocked, playTestSound, preloadSound, startReminderSound, stopReminderSound } from "./lib/sound";
+import { getDefaultSoundChoice, installSoundUnlock, isReminderSoundPlaying, onSoundBlocked, playTestSound, preloadSound, startReminderSound, stopReminderSound } from "./lib/sound";
 import { ensureUniqueRecordIds, getDefaultState, getGoalForDate, mergeDefaults } from "./lib/state";
 import { getBestStreak, getCurrentStreak } from "./lib/stats";
 import { type RemoteState, SyncAuthError, type SyncOp, type SyncStatus, applyOps, classifySyncError, compactQueue, diffStates, fetchRemoteState, fetchWorkbookXml, loadCache, loadQueue, newRecordId, pushOps, saveCache, saveQueue, setSyncKey, syncErrorMessage } from "./lib/sync";
@@ -408,20 +408,57 @@ export default function App() {
     preloadSound(appState.soundChoice);
   }, [appState.soundChoice]);
 
-  // Play/stop sound when reminder modal shows/hides
+  /** Starts the reminder sound right away, together with the popup and OS notification. */
+  function playReminderSoundNow() {
+    const s = appStateRef.current;
+    if (!s.soundEnabled || s.soundChoice === "none") return;
+    startReminderSound(s.soundChoice, s.soundVolume);
+  }
+
+  // The sound keeps repeating while the reminder popup is open, and stops
+  // when it closes. (It also starts directly in openReminderAlert, so it
+  // plays at the same moment as the OS notification.)
   useEffect(() => {
-    if (showReminder && appState.soundEnabled) {
-      startReminderSound(appState.soundChoice, appState.soundVolume);
-    } else {
+    if (!showReminder) {
       stopReminderSound();
+      return;
     }
-    return () => stopReminderSound();
+    if (!appState.soundEnabled || appState.soundChoice === "none") {
+      stopReminderSound();
+      return;
+    }
+    if (!isReminderSoundPlaying()) {
+      startReminderSound(appState.soundChoice, appState.soundVolume);
+    }
   }, [
     showReminder,
     appState.soundEnabled,
     appState.soundChoice,
     appState.soundVolume,
   ]);
+
+  useEffect(() => () => stopReminderSound(), []);
+
+  // One-time repair: while the sound files couldn't be found, "silent" was
+  // the only option and got saved. Switch back to a real sound once.
+  useEffect(() => {
+    if (!loaded || !remoteChecked) return;
+    const FIX_KEY = "hydraa:soundChoiceFix:v1";
+    try {
+      if (localStorage.getItem(FIX_KEY)) return;
+      localStorage.setItem(FIX_KEY, "1");
+    } catch {
+      return;
+    }
+    const s = appStateRef.current;
+    const fallback = getDefaultSoundChoice();
+    if (s.soundEnabled && s.soundChoice === "none" && fallback !== "none") {
+      const next = { ...s, soundChoice: fallback };
+      appStateRef.current = next;
+      setAppState(next);
+      runAutoBackup(next);
+    }
+  }, [loaded, remoteChecked]);
 
   const isHydratingFromExcelRef = useRef(true);
 
@@ -472,6 +509,7 @@ export default function App() {
       drinkAmount: s.notificationQuickDrinkAmount,
       snoozeMinutes: s.notificationQuickSnoozeMinutes,
     });
+    playReminderSoundNow();
     setShowReminder(true);
   }
 
@@ -800,6 +838,7 @@ export default function App() {
         return;
       }
 
+      playReminderSoundNow();
       setShowReminder(true);
     },
     [handleReminderDrink, handleSkip, handleSnooze],
@@ -1377,6 +1416,7 @@ export default function App() {
                   <button
                     role="menuitem"
                     onClick={() => {
+                      playReminderSoundNow();
                       setShowReminder(true);
                       setMobileActionsOpen(false);
                     }}
@@ -1518,6 +1558,7 @@ export default function App() {
                   drinkAmount: s.notificationQuickDrinkAmount,
                   snoozeMinutes: s.notificationQuickSnoozeMinutes,
                 });
+                playReminderSoundNow();
                 setShowReminder(true);
               }}
               onSave={handleSettingsSave}
