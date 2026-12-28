@@ -21,6 +21,8 @@ export function SettingsPage({
   pendingCount,
   onSyncKeyChange,
   onSyncNow,
+  onExportJson,
+  onImportJson,
 }: {
   state: AppState;
   onSave: (p: Partial<AppState>) => Promise<boolean>;
@@ -32,6 +34,8 @@ export function SettingsPage({
   pendingCount: number;
   onSyncKeyChange: (key: string) => void;
   onSyncNow: () => void;
+  onExportJson: () => void;
+  onImportJson: (file: File) => void;
 }) {
   const today = todayStr();
   const [goal, setGoal] = useState(getGoalForDate(state, today));
@@ -503,6 +507,34 @@ export function SettingsPage({
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+          <div className="bg-card border border-border rounded-3xl shadow-card px-4 sm:px-5 py-4">
+            <p className="text-sm font-medium text-foreground">Backup file</p>
+            <p className="text-xs text-muted-foreground mb-3">
+              Download all your data as a file, or restore records from one. Restoring only adds records you don't have yet.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={onExportJson}
+                className="px-4 py-2 rounded-full border border-border bg-card text-sm font-medium text-foreground hover:bg-muted transition-colors"
+              >
+                Download backup
+              </button>
+              <label className="px-4 py-2 rounded-full border border-border bg-card text-sm font-medium text-foreground hover:bg-muted transition-colors cursor-pointer">
+                Restore from file
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) onImportJson(file);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
             </div>
           </div>
         </div>

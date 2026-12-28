@@ -1,7 +1,7 @@
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, AreaChart, Area, LineChart, Line } from "recharts";
 import { Num } from "./primitives";
-import { formatMinutesAsDuration } from "../../lib/format";
-import type { DrinkConfig, DrinkType } from "../../lib/types";
+import { formatMinutesAsDuration, formatMlTick, niceCeil } from "../../lib/format";
+import type { DrinkConfig, DrinkType, HydrationRecord } from "../../lib/types";
 
 export function ChartTooltip({ active, payload, label, isDark, drinks }: any) {
   if (!active || !payload?.length) return null;
@@ -113,12 +113,14 @@ export function DrinkAreaChart({
           }}
           axisLine={false}
           tickLine={false}
-          unit="ml"
-          width={52}
+          width={60}
+          tickFormatter={formatMlTick}
+          allowDecimals={false}
+          tickCount={5}
           domain={[
             0,
             (dataMax: number) =>
-              Math.ceil(Math.max(dataMax, goalLine ?? 0) * 1.15) || 100,
+              niceCeil(Math.max(dataMax, goalLine ?? 0) * 1.1),
           ]}
         />
         <Tooltip
@@ -206,12 +208,14 @@ export function DrinkOverlayAreaChart({
           tick={{ fill: tickColor, fontSize: 11, fontFamily: "Inter, sans-serif" }}
           axisLine={false}
           tickLine={false}
-          unit="ml"
-          width={52}
+          width={60}
+          tickFormatter={formatMlTick}
+          allowDecimals={false}
+          tickCount={5}
           domain={[
             0,
             (dataMax: number) =>
-              Math.ceil(Math.max(dataMax, goalLine ?? 0) * 1.15) || 100,
+              niceCeil(Math.max(dataMax, goalLine ?? 0) * 1.1),
           ]}
         />
         <Tooltip
@@ -299,12 +303,14 @@ export function DrinkGroupedBarChart({
           }}
           axisLine={false}
           tickLine={false}
-          unit="ml"
-          width={52}
+          width={60}
+          tickFormatter={formatMlTick}
+          allowDecimals={false}
+          tickCount={5}
           domain={[
             0,
             (dataMax: number) =>
-              Math.ceil(Math.max(dataMax, goalLine ?? 0) * 1.15) || 100,
+              niceCeil(Math.max(dataMax, goalLine ?? 0) * 1.1),
           ]}
         />
         <Tooltip
@@ -382,8 +388,10 @@ export function DrinkLineChart({
           }}
           axisLine={false}
           tickLine={false}
-          unit="ml"
-          width={52}
+          width={60}
+          tickFormatter={formatMlTick}
+          allowDecimals={false}
+          tickCount={5}
         />
         <Tooltip content={<ChartTooltip isDark={isDark} drinks={drinks} />} />
         {activeDrinks.map((dt) => {
@@ -526,3 +534,70 @@ export function AvgConsumptionIntervalChart({
 }
 
 // ─── Date Range Filter ────────────────────────────────────────────────────────
+
+/** Total drunk per hour of the day across the chosen records. */
+export function DrinkHourlyChart({
+  records,
+  isDark,
+}: {
+  records: HydrationRecord[];
+  isDark: boolean;
+}) {
+  const tickColor = isDark ? "#7d8aa0" : "#7a869a";
+  const gridColor = isDark ? "#ffffff0f" : "#1e3a5f12";
+  const barColor = isDark ? "#5cc8f5" : "#0b78c2";
+  const totals = Array.from({ length: 24 }, (_, hour) => ({
+    hour,
+    label: `${String(hour).padStart(2, "0")}:00`,
+    amount: 0,
+  }));
+  for (const r of records) {
+    if (r.type !== "drink") continue;
+    const hour = Number(String(r.time).slice(0, 2));
+    if (hour >= 0 && hour < 24) totals[hour].amount += r.amount;
+  }
+  const peak = totals.reduce((a, b) => (b.amount > a.amount ? b : a));
+
+  return (
+    <div>
+      <ResponsiveContainer width="100%" height={200}>
+        <BarChart data={totals} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="4 6" stroke={gridColor} vertical={false} />
+          <XAxis
+            dataKey="label"
+            interval={2}
+            tick={{ fill: tickColor, fontSize: 11, fontFamily: "Inter, sans-serif" }}
+            axisLine={false}
+            tickLine={false}
+          />
+          <YAxis
+            width={60}
+            tickFormatter={formatMlTick}
+            allowDecimals={false}
+            tickCount={4}
+            domain={[0, (dataMax: number) => niceCeil(dataMax * 1.1)]}
+            tick={{ fill: tickColor, fontSize: 11, fontFamily: "Inter, sans-serif" }}
+            axisLine={false}
+            tickLine={false}
+          />
+          <Tooltip
+            cursor={{ fill: isDark ? "#ffffff0a" : "#0b78c20d" }}
+            formatter={(value: number) => [`${value} ml`, "Drank"]}
+            contentStyle={{
+              background: "var(--popover)",
+              border: "1px solid var(--border)",
+              borderRadius: 12,
+              fontSize: 12,
+            }}
+          />
+          <Bar dataKey="amount" fill={barColor} radius={[6, 6, 2, 2]} maxBarSize={18} />
+        </BarChart>
+      </ResponsiveContainer>
+      {peak.amount > 0 && (
+        <p className="text-xs text-muted-foreground mt-2">
+          You drink most around <span className="font-medium text-foreground">{peak.label}</span>.
+        </p>
+      )}
+    </div>
+  );
+}

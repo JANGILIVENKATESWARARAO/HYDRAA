@@ -1,9 +1,10 @@
-import { AvgConsumptionIntervalChart, DrinkGroupedBarChart, DrinkLegend, DrinkLineChart } from "./Charts";
+import { AvgConsumptionIntervalChart, DrinkGroupedBarChart, DrinkHourlyChart, DrinkLegend, DrinkLineChart } from "./Charts";
 import { DateRangeFilter } from "./DateRangeFilter";
+import { GoalCalendar } from "./GoalCalendar";
 import { DrinkDot, Num, StatCard } from "./primitives";
 import { buildRangedAverageIntervalData } from "../../lib/chartData";
 import type { DateRangePreset } from "../../lib/dateRange";
-import type { DrinkConfig, HydrationRecord } from "../../lib/types";
+import type { AppState, DrinkConfig, HydrationRecord } from "../../lib/types";
 
 export interface TrendsPageProps {
   allDrinkKeys: string[];
@@ -24,6 +25,8 @@ export interface TrendsPageProps {
   trendsUseDaily: boolean;
   currentStreak: number;
   bestStreak: number;
+  state: AppState;
+  goalForDate: (date: string) => number;
 }
 
 export function TrendsPage({
@@ -45,6 +48,8 @@ export function TrendsPage({
   trendsUseDaily,
   currentStreak,
   bestStreak,
+  state,
+  goalForDate,
 }: TrendsPageProps) {
   return (
     <div className="space-y-5">
@@ -106,6 +111,16 @@ export function TrendsPage({
 
       {/* primary chart — daily or monthly depending on range */}
       <div className="bg-card border border-border rounded-3xl shadow-card p-5 sm:p-6">
+        <p className="font-semibold text-foreground text-base tracking-[-0.01em]">
+          Goal calendar
+        </p>
+        <p className="text-xs text-muted-foreground mt-0.5 mb-4">
+          Last 12 weeks. Hover a day to see its total.
+        </p>
+        <GoalCalendar state={state} goalForDate={goalForDate} />
+      </div>
+
+      <div className="bg-card border border-border rounded-3xl shadow-card p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-5">
           <div>
             <p className="font-semibold text-foreground text-base tracking-[-0.01em]">
@@ -113,7 +128,7 @@ export function TrendsPage({
             </p>
             <p className="text-xs text-muted-foreground mt-0.5">
               {trendsUseDaily ? "Daily" : "Monthly"} totals · dashed
-              line = water goal
+              line = daily goal
             </p>
           </div>
           <DrinkLegend
@@ -165,6 +180,16 @@ export function TrendsPage({
       )}
 
       {/* breakdown table */}
+      <div className="bg-card border border-border rounded-3xl shadow-card p-5 sm:p-6">
+        <p className="font-semibold text-foreground text-base tracking-[-0.01em]">
+          When you drink
+        </p>
+        <p className="text-xs text-muted-foreground mt-0.5 mb-4">
+          Total by hour of day for the selected range
+        </p>
+        <DrinkHourlyChart records={rangedRecords} isDark={isDark} />
+      </div>
+
       <div className="bg-card border border-border rounded-3xl shadow-card overflow-hidden">
         <div className="px-5 sm:px-6 py-5 border-b border-border">
           <p className="font-semibold text-foreground text-base tracking-[-0.01em]">

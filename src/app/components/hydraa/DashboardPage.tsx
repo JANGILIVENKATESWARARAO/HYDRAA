@@ -212,9 +212,13 @@ export function DashboardPage({
       {/* stat row */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-px bg-border border border-border rounded-3xl overflow-hidden shadow-card">
         <StatCard
-          label="Total today"
-          value={`${todayTotal} ml`}
-          sub={`${todayDrinks.length} entries`}
+          label="Water today"
+          value={`${todayByType.find((x) => x.dt === "water")?.amount ?? 0} ml`}
+          sub={
+            todayTotal > 0
+              ? `${Math.round(((todayByType.find((x) => x.dt === "water")?.amount ?? 0) / todayTotal) * 100)}% of everything you drank`
+              : "No drinks yet"
+          }
         />
         <StatCard
           label="Avg interval today"
